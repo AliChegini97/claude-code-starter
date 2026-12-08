@@ -59,12 +59,32 @@ link_file "$SCRIPT_DIR/CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
 
 echo "🧠 Installing skills..."
 prune_dangling "$CLAUDE_DIR/skills"
+DISABLED_FILE="$SCRIPT_DIR/skills.disabled"
+is_disabled() {
+    [ -f "$DISABLED_FILE" ] || return 1
+    # Strip comments and surrounding whitespace, then match the whole line.
+    sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$DISABLED_FILE" \
+        | grep -Fxq -- "$1"
+}
 for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     [ -d "$skill_dir" ] || continue
     # tob-* bundles are plugin-layout (skills nested one level deep) and are
     # installed via the local plugin marketplace, not as personal skills.
-    case "$(basename "$skill_dir")" in tob-*) continue ;; esac
-    link_file "$skill_dir" "$CLAUDE_DIR/skills/$(basename "$skill_dir")"
+    skill_name="$(basename "$skill_dir")"
+    case "$skill_name" in tob-*) continue ;; esac
+    # skills.disabled lists skills kept in the repo but not activated: skip
+    # them, and drop a link left by an earlier install (only if it is a symlink
+    # — a real directory of the same name is someone else's and stays).
+    if is_disabled "$skill_name"; then
+        if [ -L "$CLAUDE_DIR/skills/$skill_name" ]; then
+            rm -f "$CLAUDE_DIR/skills/$skill_name"
+            echo "  ⊘ Disabled (link removed): $skill_name"
+        else
+            echo "  ⊘ Disabled (skipped): $skill_name"
+        fi
+        continue
+    fi
+    link_file "$skill_dir" "$CLAUDE_DIR/skills/$skill_name"
 done
 
 echo "🪝 Hooks: registration lives in settings.json; scripts come from agent-hooks"

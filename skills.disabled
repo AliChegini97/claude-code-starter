@@ -1,0 +1,14 @@
+# Skills that stay in this repo but are NOT linked into ~/.claude/skills/.
+# One directory name (under skills/) per line; blank lines and # comments ignored.
+# install.sh skips these and removes any existing link to them. To re-activate
+# a skill, delete its line and re-run ./install.sh.
+software-dev
+ml-engineer
+frontend-engineer
+ui-designer
+viz
+claude-api
+mcp-builder
+pdf
+skill-creator
+security-audit
