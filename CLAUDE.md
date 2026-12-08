@@ -95,6 +95,11 @@ Standing conventions (a repo `CLAUDE.md` overrides these where it speaks):
 - **Debugging:** any bug or unexpected behavior → `superpowers:systematic-debugging`
   first; root cause before any fix. Then linear-issues to file it, and
   ship-issue (anchorless mode when there's no ticket) to fix it.
+- **Inherited issues:** before planning an issue someone else wrote, check
+  every factual claim its design depends on (line refs, sizes, diagnoses,
+  measured numbers) against today's code and live state. Record the
+  corrections in the plan and as a comment on the issue; never scope or
+  sequence work from the issue text alone.
 - **Rule home:** this global CLAUDE.md is the single home for standing rules
   promoted by ship-issue retros — skills reference it rather than restating it.
 - **Infra:** never delete or provision infrastructure yourself — specify
