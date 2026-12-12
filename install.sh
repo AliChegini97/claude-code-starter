@@ -68,10 +68,7 @@ is_disabled() {
 }
 for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     [ -d "$skill_dir" ] || continue
-    # tob-* bundles are plugin-layout (skills nested one level deep) and are
-    # installed via the local plugin marketplace, not as personal skills.
     skill_name="$(basename "$skill_dir")"
-    case "$skill_name" in tob-*) continue ;; esac
     # skills.disabled lists skills kept in the repo but not activated: skip
     # them, and drop a link left by an earlier install (only if it is a symlink
     # — a real directory of the same name is someone else's and stays).
@@ -125,8 +122,10 @@ fi
 # TO IT in this repo — gitignored, never committed:
 #   • machine-absolute paths (settings files do NOT expand $HOME/~ — env-var
 #     expansion is unsupported, anthropics/claude-code#4276):
-#       - the plugin-marketplace path — wherever THIS clone lives ($SCRIPT_DIR)
-#       - the home-dir access grant   — this machine's ~/.claude ($CLAUDE_DIR)
+#       - the home-dir access grant — this machine's ~/.claude ($CLAUDE_DIR)
+#     (This repo no longer ships a plugin marketplace; the registration that
+#     earlier installs wrote, extraKnownMarketplaces.claude-code-config, is
+#     removed from settings.local.json below.)
 #   • machine taste — model, theme, tui, outputStyle, ultracode, voiceEnabled,
 #     agentPushNotifEnabled, switchModelsOnFlag, remoteControlAtStartup, … —
 #     seeded with defaults ONLY where the key is absent; an existing local
@@ -153,9 +152,8 @@ MERGED_SETTINGS="$CLAUDE_DIR/settings.json"
 write_local_settings() {
     if command -v jq > /dev/null 2>&1; then
         local fragment tmp existing
-        fragment="$(jq -n --arg mp "$SCRIPT_DIR" --arg home "$CLAUDE_DIR" '{
-            permissions: { additionalDirectories: [$home] },
-            extraKnownMarketplaces: { "claude-code-config": { source: { source: "directory", path: $mp } } }
+        fragment="$(jq -n --arg home "$CLAUDE_DIR" '{
+            permissions: { additionalDirectories: [$home] }
         }')"
         existing='{}'
         if [ -f "$LOCAL_SETTINGS" ]; then
@@ -171,6 +169,10 @@ write_local_settings() {
                 else y end;
             def seed($k; $v): if has($k) then . else . + {($k): $v} end;
             deepmerge($a; $b)
+            | if (.extraKnownMarketplaces | type) == "object" then
+                  del(.extraKnownMarketplaces["claude-code-config"])
+                  | if .extraKnownMarketplaces == {} then del(.extraKnownMarketplaces) else . end
+              else . end
             | seed("model"; "opus[1m]")
             | seed("theme"; "dark")
             | seed("tui"; "fullscreen")
@@ -186,14 +188,11 @@ write_local_settings() {
         return 0
     fi
     if command -v python3 > /dev/null 2>&1; then
-        MP="$SCRIPT_DIR" HOME_DIR="$CLAUDE_DIR" LOCAL="$LOCAL_SETTINGS" python3 - <<'PY'
+        HOME_DIR="$CLAUDE_DIR" LOCAL="$LOCAL_SETTINGS" python3 - <<'PY'
 import json, os
 local = os.environ["LOCAL"]
 frag = {
     "permissions": {"additionalDirectories": [os.environ["HOME_DIR"]]},
-    "extraKnownMarketplaces": {
-        "claude-code-config": {"source": {"source": "directory", "path": os.environ["MP"]}}
-    },
 }
 data = {}
 if os.path.exists(local):
@@ -215,6 +214,12 @@ def deep_merge(a, b):
             a[k] = v
     return a
 deep_merge(data, frag)
+# Drop the marketplace registration earlier installs wrote (no longer shipped).
+markets = data.get("extraKnownMarketplaces")
+if isinstance(markets, dict):
+    markets.pop("claude-code-config", None)
+    if not markets:
+        del data["extraKnownMarketplaces"]
 taste = {
     "model": "opus[1m]",
     "theme": "dark",
@@ -231,7 +236,6 @@ PY
         return 0
     fi
     echo "  ⚠ Neither jq nor python3 found — skipping settings.local.json." >&2
-    echo "    Add manually: extraKnownMarketplaces.claude-code-config.source.path = $SCRIPT_DIR" >&2
     return 1
 }
 # Merge tracked + local into the real ~/.claude/settings.json.
@@ -285,7 +289,7 @@ PY
     return 0
 }
 if write_local_settings; then
-    echo "  ✓ Wrote: $LOCAL_SETTINGS (marketplace path + home-dir access + taste-key seeds)"
+    echo "  ✓ Wrote: $LOCAL_SETTINGS (home-dir access + taste-key seeds)"
     echo "📋 Writing merged ~/.claude/settings.json (tracked settings.json + settings.local.json)..."
     if write_merged_settings; then
         echo "  ✓ Wrote: $MERGED_SETTINGS"
@@ -309,11 +313,9 @@ echo ""
 echo "  Skills (auto-invoked by Claude based on context):"
 for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     [ -d "$skill_dir" ] || continue
-    case "$(basename "$skill_dir")" in tob-*) continue ;; esac
+    is_disabled "$(basename "$skill_dir")" && continue
     echo "  • $(basename "$skill_dir")"
 done
-echo ""
-echo "  Security-audit toolkit (tob-*) installs as plugins — see README."
 echo ""
 echo "Skills activate automatically when Claude detects a relevant task."
 echo "Quick reference:"
