@@ -183,11 +183,12 @@ The disciplined Linear-issue → PR flow — design and Codex setup in
   files them only after explicit approval.
   *"scope out the auth epic"*, *"break this into tickets"*
 - **`ship-issue`** — takes a Linear issue to a reviewed PR under a short
-  contract: a brief whose facts are checked against today's code, tests
-  first, one review round by fresh agents (one to three, by size and risk), a
-  named scale run where the change needs one, and a **ship stop** before
-  anything is pushed (machine-enforced by `gate-guard.sh`). The **plan stop**
-  waits only when something is open (a decision, a scope change, a contested
+  contract: a **start stop** where you set the size and choose whether the
+  issue's claims are checked against today's code, a brief, tests first, one
+  review round by fresh agents (one to three, by size and risk), a named
+  scale run where the change needs one, and a **ship stop** before anything
+  is pushed (machine-enforced by `gate-guard.sh`). The **plan stop** waits
+  only when something is open (a decision, a scope change, a contested
   design finding, or size L). One journal line per shipped
   issue; a retro only after a wave or an anomaly. Also runs from a spec path
   or plain description, and covers rework on a branch that already has a PR.
@@ -311,16 +312,16 @@ epics, and issues structure the work — and why we size each issue to one sessi
 and one PR.
 
 - **A contract, not a procedure.** ship-issue states what must be true before
-  code, before a push and after the PR. It keeps the four checks that caught
-  defects in past runs (the issue's facts, one design review on risky
-  designs, one review of the final diff, a run at real scale) and forbids
-  what cost most and found least (per-task reviews, second rounds,
-  max-effort agents, multi-agent audits of the issue).
+  code, before a push and after the PR. It rests on four checks (the issue's
+  facts, one design review on risky designs, one review of the final diff, a
+  run at real scale) and leaves out per-task reviews, second rounds,
+  max-effort agents and multi-agent audits of the issue.
 - **One writer.** One session or one implementer agent writes; reviewers are
   fresh agents that never see the writer's reasoning. Codex, when used,
   reviews read-only.
 - **Stops are real.** Nothing is pushed, opened or posted until the **ship
   stop** is approved — never a banner walked past in the same turn. The
+  **start stop** asks for the size and whether to fact-check the issue; the
   **plan stop** waits only when something is open (a decision, a scope
   change, a contested design finding, or size L).
 - **Verifiers vs. critics.** Iterate unboundedly against verifiers (tests,

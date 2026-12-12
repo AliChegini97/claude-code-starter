@@ -58,7 +58,7 @@ ad-hoc approaches when they match:
 - **execute-epic** — picks an epic's next unblocked issue and hands it to
   ship-issue, with Linear as the source of truth. Trigger: executing, running,
   or working through an epic's issues end-to-end.
-- **ship-issue** — issue → reviewed PR under a short contract: fact-checked
+- **ship-issue** — issue → reviewed PR under a short contract: start stop,
   brief, tests first, one review round, ship stop. Trigger: starting /
   implementing / working / shipping an issue, and before pushing more code to
   a branch that already has a PR (review comments, rework, a follow-up fix).
@@ -77,8 +77,9 @@ Standing conventions (a repo `CLAUDE.md` overrides these where it speaks):
   review passes the invoked skill lists, never an extra round. Surviving
   disagreement comes to me at a stop.
 - **Stops are real:** in a ship-issue run nothing is pushed, opened or posted
-  until I approve. The plan stop waits only when something is open; ship-issue
-  lists what. A stop is never a banner walked past in the same turn. Ask in
+  until I approve. The start stop asks me the size and whether to fact-check
+  the issue; the plan stop waits only when something is open (ship-issue
+  lists what). A stop is never a banner walked past in the same turn. Ask in
   prose with a recommended default; keep menus for narrow either/or forks.
 - **Fresh base:** branch off, and rebase onto, the freshly fetched base
   branch: the issue's stated target, else the repo's documented base, else

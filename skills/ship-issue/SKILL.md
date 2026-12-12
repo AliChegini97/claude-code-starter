@@ -1,6 +1,6 @@
 ---
 name: ship-issue
-description: "Take one Linear issue (or a spec path, or a plain description) to a reviewed pull request: fact-checked brief, tests first, one review round, and a stop for the user's approval before anything is pushed. Use when asked to start, implement, work on, fix or ship an issue ('start ABC-123', 'work this issue', 'take ABC-42 to a PR'), and before pushing more code to a branch that already has a PR (review comments, rework, a follow-up fix). Not for questions about a ticket, Linear edits without code, or docs-only changes."
+description: "Take one Linear issue (or a spec path, or a plain description) to a reviewed pull request: a short brief, tests first, one review round, and a stop for the user's approval before anything is pushed. Use when asked to start, implement, work on, fix or ship an issue ('start ABC-123', 'work this issue', 'take ABC-42 to a PR'), and before pushing more code to a branch that already has a PR (review comments, rework, a follow-up fix). Not for questions about a ticket, Linear edits without code, or docs-only changes."
 ---
 
 # ship-issue
@@ -10,14 +10,10 @@ the PR, where to stop for the user, and which agents to run. How you get there i
 judgement. A repo's `CLAUDE.md` wins where it speaks, including when it names its own ship
 process; the global `CLAUDE.md` applies throughout.
 
-Measured over past runs, the cost of shipping an issue came from agents, from the main
-session's own growing context, and from waiting; the instructions were about 1% of it. The
-catches came from four places: checking the issue's facts, one design review on risky designs,
-one review of the final diff, and a run at real scale. This file keeps those four, fixes which
-agents run, and forbids what cost most and found least.
-
-These rules bind the main session. A sub-agent does only the task it was handed: it starts no
-agents, pushes nothing, writes nothing to Linear and does not stop for approval.
+These rules bind the main session, and only the main session stops for the user. A sub-agent
+does only the task it was handed: it starts no agents, pushes nothing and writes nothing to
+Linear. When it meets something that needs the user's decision, it returns that to the main
+session instead of deciding.
 
 **Does not apply** to docs-only and comment-only changes, to config changes that set no flag
 below, or to commits in the starter repos that hold this file: show the diff, ask, push.
@@ -26,28 +22,30 @@ below, or to commits in the starter repos that hold this file: show the diff, as
 
 - **Brief:** `.plans/<ISSUE-ID>.md` in the main checkout (the first path `git worktree list`
   prints; a short slug when there is no issue), at most 150 lines. Command output, findings,
-  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. A later step
-  needs only these files.
+  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. A later
+  step needs only these files.
 - **Gate key:** `.plans/<branch basename>.md` (the part after the last `/`) at the root of the
   worktree being pushed. While it exists, the ship-gate hook blocks a push until
-  `.plans/<branch basename>.approved` sits beside it. As the first action on the
-  branch, check whether the key exists (this disk ignores case): if it does, keep it (it may
-  be the brief); if not, create it with one line naming the brief's path. Then delete any
-  `.approved` beside it: that marker is written only after the user's yes. With no key the push
-  is unguarded.
+  `.plans/<branch basename>.approved` sits beside it. As the first action on the branch, check
+  whether the key exists (this disk ignores case): if it does, keep it (it may be the brief);
+  if not, create it with one line naming the brief's path. Then delete any `.approved` beside
+  it: that marker is written only after the user's yes. With no key the push is unguarded.
 - **Journal:** one line per shipped issue in the main checkout's `.review/journal.md`:
-  `RETRO <branch basename> (<ISSUE-ID>): size, flags, session model, agents with their
-  models, findings fixed/rebutted, mutants caught/survived, one lesson or none`. The prefix is
-  what the reminder hook looks for; the line is not a retro. If the push came from another
-  worktree, append it to that worktree's `.review/journal.md` too.
+  `RETRO <branch basename> (<ISSUE-ID>): size, flags, fact-check on/off, session model,
+  agents with their models, findings fixed/rebutted, mutants caught/survived, one lesson or
+  none`. The prefix is what the reminder hook looks for; the line is not a retro. If the push
+  came from another worktree, append it to that worktree's `.review/journal.md` too.
 
-## Size and risk (set in the brief, by rule)
+## Size and risk (recommended by rule, decided by the user)
+
+Recommend a size and flags by these rules; the user decides them at the start stop.
 
 - **S:** at most 2 product files (tests and docs not counted) and no `contract` or `science`
   flag. A bug fix inside those limits is S.
 - **L:** a new pipeline process, module or on-disk format, or more than one session of work.
-- **M:** everything else, and anything in doubt. A diff that outgrows its size takes the
-  larger row.
+- **M:** everything else, and anything in doubt.
+
+If the diff outgrows the agreed size, review it at the larger size and say so at the ship stop.
 
 Flags, independent of size: `gate` security, permission or fail-open logic; `contract` a new
 or changed on-disk format, schema or public interface; `science` a default that changes
@@ -56,16 +54,29 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
 
 ## Before any code
 
-1. Take the acceptance criteria and verification commands from the issue, its relations and
-   its comments (a separate call; the target branch and earlier corrections are usually
-   there). Where criteria are missing or cannot be checked, derive them and mark them derived.
-2. Check yourself, without an agent fan-out, every fact the design rests on (line references,
-   sizes, diagnoses, measured numbers) against today's code and live state, and list the
-   corrections with file:line. Past issues had a wrong or stale premise more often than not.
-   For a memory, runtime or I/O diagnosis, name the measurement that would prove it wrong.
-3. Resolve the base branch, never assume it: the issue's stated target, else the repo's
-   documented base, else `git symbolic-ref --short refs/remotes/origin/HEAD`. If the issue and
-   the repo's docs disagree, that is a decision. Fetch it fresh.
+1. Read the issue, its relations and its comments (a separate call; the target branch and
+   earlier corrections are usually there), and take the acceptance criteria and verification
+   commands from them. Where criteria are missing or cannot be checked, derive them and mark
+   them derived.
+2. Resolve the base branch, never assume it: the issue's stated target, else the repo's
+   documented base, else `git symbolic-ref --short refs/remotes/origin/HEAD`. Fetch it fresh.
+
+**Start stop, every time.** Before any deeper work, ask in at most 15 lines and wait:
+
+- **Size and flags:** what you recommend, the rule that led there, and the agents each
+  plausible size would run.
+- **Fact-check:** whether to check the issue's claims before building on them. If someone
+  else wrote the issue, say that it will be checked (the standing rule for inherited issues).
+  If the user wrote it, ask: give its age and whether the code it cites has changed since, and
+  recommend the check only when it has.
+- **Base branch**, and anything already open: derived criteria, or the issue and the repo's
+  docs disagreeing about the base.
+
+3. Fact-check, when it is on: check yourself, without an agent fan-out, every fact the design
+   rests on (line references, sizes, diagnoses, measured numbers) against today's code and
+   live state, and list the corrections with file:line. For a memory, runtime or I/O
+   diagnosis, name the measurement that would prove it wrong. When it is off and a claim
+   proves wrong during the work, stop and say so instead of building on it.
 4. Choose the branch: an existing branch or PR for this work is used as it is; else the repo's
    convention; else the name Linear gives the issue; else your prefix on the repo's other
    branches, then a slug.
@@ -83,12 +94,11 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
 7. Run the design review if the Agents table calls for one. Fix or rebut each finding; what
    stays contested is a decision.
 
-**Plan stop.** Stop and wait only when something is open: a decision (step 3, 5, 6 or 7), a
-correction that
-changes scope, a scope cut or addition, a contested design finding, size L, or a reviewer the
-table does not list. Ask in prose, one recommended default per item, in at most 30 lines, and
-link the brief instead of pasting it. With nothing open, say the size, flags, base, agents
-and any derived criteria in a few lines of chat and carry on.
+**Plan stop.** Stop and wait again only when something is open: a decision (step 5, 6 or 7),
+a correction that changes scope, a scope cut or addition, a contested design finding, size L,
+or a reviewer the table does not list. Ask in prose, one recommended default per item, in at
+most 30 lines, and link the brief instead of pasting it. With nothing open, say what the
+brief settled in a few lines of chat and carry on.
 
 Either way, then: create the branch off the fresh base unless it exists (in a new worktree
 unless the checkout is clean and on the base), settle the gate key, and move a Backlog or Todo
@@ -99,15 +109,14 @@ issue to In Progress. No other Linear write happens before the ship stop.
 1. Tests come first, from the test list. Each new test is seen failing before its code
    exists, for the reason the brief gave; the fail and pass counts go in the record.
 2. The suite's result equals the base commit's result plus the new tests passing. Run the
-   whole suite where it can run, because targeted subsets have missed repo-wide checks. A
+   whole suite where it can run, because a targeted subset can miss repo-wide checks. A
    failing test is re-run on the base commit; if it fails there too it is listed, not fixed.
    A suite, dry run or check that cannot run on this machine is listed at the stop as not run,
    with the command for the user.
 3. One writer: the main session for S; one implementer agent for M and L, given the brief and
    the test command. Review fixes and later rework are made by the main session when they are
-   small or it
-   wrote the code, otherwise by a fresh agent given the findings, the diff and the test
-   command.
+   small or it wrote the code, otherwise by a fresh agent given the findings, the diff and the
+   test command.
 4. A cleanup pass the repo requires (for example simplify) runs once, on the finished diff,
    before the review and not on fix commits. Its agents go in the plan, not as reviewers.
 5. One review round on the committed diff, per the Agents table. Each finding is fixed (with
@@ -117,9 +126,8 @@ issue to In Progress. No other Linear write happens before the ship stop.
    one at a time: confirm the named test passes unmutated, apply the edit, run the test,
    restore the file, record caught or survived in a file. A survivor is a finding. Finish with
    `git status --porcelain` empty.
-7. Rebase on the freshly fetched base. If the base moved, an agent wrote the code or a
-   fix landed since the last run, re-run the verification commands verbatim and save the
-   output.
+7. Rebase on the freshly fetched base. If the base moved, an agent wrote the code or a fix
+   landed since the last run, re-run the verification commands verbatim and save the output.
 8. Nothing has left the machine: no push, no PR, no Linear text, and no cloud run without a
    yes that named it.
 
@@ -143,18 +151,18 @@ approved split-outs as siblings, searching first so none is filed twice; write t
 line.
 
 **Later pushes.** Rework after the first push (review comments, a fix after a scale run)
-needs no new brief: the comment or the failed bar is the criterion. Before writing that code,
-settle the gate key again so the hook blocks this push too. It gets one correctness
-reviewer on the new commits and a ship stop for that delta; the yes writes the marker again. A
-second issue on an existing branch is a new issue: this whole contract, on that branch. Any
-other later push (tests, fixtures, docs, a clean rebase, the PR text): show it, ask, push.
+needs no start stop and no new brief: the comment or the failed bar is the criterion. Before
+writing that code, settle the gate key again so the hook blocks this push too. It gets one
+correctness reviewer on the new commits and a ship stop for that delta; the yes writes the
+marker again. A second issue on an existing branch is a new issue: this whole contract, on
+that branch. Any other later push (tests, fixtures, docs, a clean rebase, the PR text): show
+it, ask, push.
 
 ## After the PR
 
 - The PR body carries what and why, the verification output, and the scale run's numbers, or
-  "pending" with its bars. A failed bar is rework (see Later pushes), and the run repeats at the
-  new
-  commit.
+  "pending" with its bars. A failed bar is rework (see Later pushes), and the run repeats at
+  the new commit.
 - Do not wait on CI or a scale run: record how to check it in the brief and end the turn.
   Read the result when asked or when it is in. A flake gets one re-run; a real test failure
   gets a failing test first, then the fix.
@@ -195,7 +203,7 @@ smoke test) is not a finding.
 
 ## Not used
 
-Each of these cost a lot and found little in past runs, or duplicates something above:
+Left out on purpose. Do not add any of these on your own judgement:
 
 - An implementer and reviewer pair per task, and any per-task review.
 - A second full review round. It needs the user's say.
@@ -215,10 +223,10 @@ user decides.
 - **No issue:** the anchor is a spec path or a description. Skip the Linear steps; split-outs
   stay in the brief and are shown at the ship stop.
 - **Several issues in one PR:** one brief named after the first issue, listing the others;
-  one ship stop.
+  one start stop and one ship stop.
 - **Several repos or bases:** one gate key per pushed worktree; one review round, given every
   worktree's diff; their ship stops are shown and answered together.
 - **Wave**, only when the user asks for several issues at once: issues whose files do not
-  overlap, each in its own worktree, with one agent for its brief and a fresh one for its code.
-  All briefs first, then one plan stop for the wave, then one ship stop per PR. Heavy
-  or shared-resource suites run one issue at a time.
+  overlap, each in its own worktree, with one agent for its brief and a fresh one for its
+  code. One start stop for the wave, all briefs, then one plan stop for the wave, then one
+  ship stop per PR. Heavy or shared-resource suites run one issue at a time.

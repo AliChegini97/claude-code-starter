@@ -9,8 +9,8 @@ epic-planning ends at "report the created IDs"; ship-issue intakes one ID.
 This skill is the sequencer between them: it owns issue *order* and epic
 *state*, and delegates each issue's actual execution to `ship-issue`,
 unmodified. It adds no stops of its own and never bypasses ship-issue's: an
-epic-level "keep going" is not approval at any issue's ship stop, which
-always waits, or at a plan stop that ship-issue says is open.
+epic-level "keep going" is not approval at any issue's start stop or ship
+stop, which always wait, or at a plan stop that ship-issue says is open.
 
 ## Input
 
@@ -38,8 +38,8 @@ ships the wrong thing).
    priority, then epic order.
 2. **Announce** it — ID, title, one line on why it's next — before touching
    anything.
-3. **Invoke `ship-issue`** for it. Its ship stop waits on every issue; its
-   plan stop waits when ship-issue says something is open.
+3. **Invoke `ship-issue`** for it. Its start stop and ship stop wait on
+   every issue; its plan stop waits when ship-issue says something is open.
 4. **Record the disposition** after each run: update the spec doc's ledger
    table when one exists (issue → disposition/PR); Linear remains
    authoritative either way.
