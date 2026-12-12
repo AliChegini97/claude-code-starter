@@ -1,7 +1,7 @@
 # Claude Code Config Starter
 
 Portable [Claude Code](https://claude.com/claude-code) configuration: global
-context, a curated skill library, and a Codex-backed development pipeline. Clone
+context, a curated skill library, and a Linear-issue development pipeline. Clone
 this repo on any machine, run `install.sh`, and Claude Code is ready with the
 full setup.
 
@@ -47,7 +47,7 @@ claude                        # launch — everything is loaded
 # 1. Claude Code (requires Node.js 18+)
 npm install -g @anthropic-ai/claude-code
 
-# 2. Codex CLI — powers the cross-review / ship-issue pipeline
+# 2. Codex CLI — optional; only the cross-review skill uses it
 #    (install per OpenAI's instructions, then authenticate)
 codex login
 
@@ -60,10 +60,9 @@ git clone git@github.com:AliChegini97/agent-hooks.git ~/phd/agent-hooks
 ~/phd/agent-hooks/install.sh   # also seeds ~/.config/agent-identity.env
 ```
 
-The pipeline **degrades gracefully** without Codex — cross-review falls back to
-a Claude-side adversarial pass (a mandatory independent reviewer; decorrelation
-is lost, review is not) and flags the substitution at the next gate — so step 2
-is optional if you don't use the Linear-driven flow.
+Step 2 is optional. Only `cross-review` uses Codex, and only when you ask for
+a second opinion; without Codex that skill says so and stops, and nothing
+substitutes for it. The rest of the pipeline does not depend on it.
 
 ## What's Included
 
@@ -124,10 +123,11 @@ where it is absent, so the registration itself stays portable.
   files passed via `-F`/`--file`/`--body-file`/`--template`. One marker list
   for both editors. `settings.json` also sets `attribution` to empty so the
   model is never told to add a footer; the hook is the backstop.
-- **`gate-guard.sh`** (PreToolUse: Bash, blocking) — on a branch with an
-  active ship-issue plan (`.plans/<issue-id>.md`), denies `git push` /
-  `gh pr create` until `.plans/<issue-id>.approved` exists — the SHIP GATE as
-  a mechanism, not prose. Resolves the target repo from the command
+- **`gate-guard.sh`** (PreToolUse: Bash, blocking) — when the worktree being
+  pushed holds a ship-issue gate key (`.plans/<branch basename>.md` at its
+  root), denies `git push` / `gh pr create` until
+  `.plans/<branch basename>.approved` exists — the ship stop as a mechanism,
+  not prose. Resolves the target repo from the command
   (`git -C`, `cd` chains) and the agent's cwd, so worktrees are gated too.
 - **`scratch-guard.sh`** (PreToolUse: Bash) — asks for confirmation when a
   `git add` would stage `.plans/` or `.review/`; keeps both dirs in the
@@ -148,7 +148,8 @@ where it is absent, so the registration itself stays portable.
   a fast lint; real findings are fed back to Claude (exit 2 — the edit
   stands); a crashing linter is never reported as findings.
 - **`retro-nag.sh`** (Stop) — when a shipped issue (`.approved` marker
-  present) has no `RETRO <issue>` line in `.review/journal.md`, blocks the
+  present) has no `RETRO <branch basename>` line in `.review/journal.md`
+  (ship-issue's one-line journal entry), blocks the
   stop **once** with a reminder (once per issue across both editors).
 
 Every adapter allows on any internal error. The deliberate blocks are the
@@ -160,10 +161,10 @@ with the `Read(...)`/`Edit(...)` deny rules instead.
 
 ### `CLAUDE.md` — global context
 Loaded into every session: working environment, code standards, interaction
-preferences, and the **dev-pipeline conventions** block (one-writer rule, hard
-gates, fresh-base, no AI attribution, `uv` for Python, scratch dirs,
+preferences, and the **dev-pipeline conventions** block (one-writer rule, real
+stops, fresh-base, no AI attribution, `uv` for Python, scratch dirs,
 superpowers interop, the debugging route) — the single home for standing rules
-promoted by ship-issue retros.
+promoted by retros.
 
 ## Skill Library
 
@@ -181,26 +182,26 @@ The disciplined Linear-issue → PR flow — design and Codex setup in
   Linear issues, each with acceptance criteria and verification commands;
   files them only after explicit approval.
   *"scope out the auth epic"*, *"break this into tickets"*
-- **`ship-issue`** — drives a Linear issue end-to-end to a shipped PR:
-  plan + decorrelated review, hard **plan gate**, TDD (or
-  subagent-driven-development for large plans), diff review, a dedicated
-  **test-quality review**, hard **ship gate** (machine-enforced by
-  `gate-guard.sh`), PR follow-through, Linear update, mandatory retro. Also
-  runs **anchorless** from a spec path or plain description — same gates, no
-  Linear bookends. Prefer it over ad-hoc implementation whenever a Linear
-  issue ID is the starting point.
+- **`ship-issue`** — takes a Linear issue to a reviewed PR under a short
+  contract: a brief whose facts are checked against today's code, tests
+  first, one review round by fresh agents (one to three, by size and risk), a
+  named scale run where the change needs one, and a **ship stop** before
+  anything is pushed (machine-enforced by `gate-guard.sh`). The **plan stop**
+  waits only when something is open (a decision, a scope change, a contested
+  design finding, or size L). One journal line per shipped
+  issue; a retro only after a wave or an anomaly. Also runs from a spec path
+  or plain description, and covers rework on a branch that already has a PR.
   *"start ABC-123"*, *"take ABC-42 to a PR"*
 - **`execute-epic`** — the sequencer between epic-planning and ship-issue:
   re-derives epic state from Linear each session, picks the next unblocked
-  issue in dependency order, drives it through ship-issue (its gates fire
+  issue in dependency order, drives it through ship-issue (its stops apply
   unchanged), records dispositions, rolls up the epic at the end.
   *"run the epic"*, *"next issue in the epic"*, *"continue the epic"*
 - **`cross-review`** — decorrelated second opinion from local Codex (read-only
   `codex exec --profile review`) on a plan or a diff; findings triaged
   FIX / REBUT / ESCALATE with one bounded verification pass (discovery-only
-  variant for pre-code artifacts). Falls back to a Claude adversarial pass
-  when Codex is unavailable. Invoked automatically at ship-issue's
-  checkpoints, or standalone.
+  variant for pre-code artifacts). Runs only when asked and only with Codex
+  installed; no other skill invokes it unasked.
   *"cross-review this diff"*, *"get a second opinion"*, *"ask codex"*
 
 ### Engineering
@@ -302,31 +303,36 @@ local marketplace, not as personal skills — see
 
 ## The Dev Pipeline
 
-`epic-planning` → `execute-epic` → `ship-issue` → `cross-review` (described in
-the [Skill Library](#skill-library) above) implement a disciplined
-Linear-issue → PR flow built on three ideas. See
+`epic-planning` → `execute-epic` → `ship-issue` (described in the
+[Skill Library](#skill-library) above) implement a Linear-issue → PR flow
+built on four ideas; `cross-review` is an optional second opinion on request. See
 [`docs/project-workflow.md`](docs/project-workflow.md) for how Linear projects,
 epics, and issues structure the work — and why we size each issue to one session
 and one PR.
 
-- **One writer.** Claude is the only writer; Codex reviews read-only — an
-  independent failure distribution whose blind spots don't correlate with the
-  implementer's.
-- **Gates are real stops.** ship-issue's **plan gate** and **ship gate** wait
-  for explicit human approval — never a banner walked past in the same turn.
+- **A contract, not a procedure.** ship-issue states what must be true before
+  code, before a push and after the PR. It keeps the four checks that caught
+  defects in past runs (the issue's facts, one design review on risky
+  designs, one review of the final diff, a run at real scale) and forbids
+  what cost most and found least (per-task reviews, second rounds,
+  max-effort agents, multi-agent audits of the issue).
+- **One writer.** One session or one implementer agent writes; reviewers are
+  fresh agents that never see the writer's reasoning. Codex, when used,
+  reviews read-only.
+- **Stops are real.** Nothing is pushed, opened or posted until the **ship
+  stop** is approved — never a banner walked past in the same turn. The
+  **plan stop** waits only when something is open (a decision, a scope
+  change, a contested design finding, or size L).
 - **Verifiers vs. critics.** Iterate unboundedly against verifiers (tests,
-  types, lint — loop to green) but boundedly against critics (model reviews:
-  1 discovery + 1 verification pass, 1 exchange per contested finding);
-  surviving disagreements escalate to the human at a gate. A mandatory retro
-  turns recurring findings into config diffs.
+  types, lint — loop to green) but boundedly against critics: only the model
+  review passes the skill lists, never an extra round; surviving
+  disagreements go to the human at a stop.
 
-The pipeline treats the superpowers plugin's planning skills as **scoped
-subroutines, never the pipeline**: brainstorming produces the spec
-(`docs/specs/`, committed on the work branch) and returns control;
-writing-plans contributes its task *format* (plans stay scratch in `.plans/`);
-subagent-driven-development is the execution engine for large plans — while
-the gates, cross-review, and retro always remain ship-issue's. The standing
-rules live in `CLAUDE.md`'s dev-pipeline block.
+The superpowers plugin stays outside ship-issue: inside a run only
+test-driven-development and systematic-debugging are used. Before an issue
+exists, brainstorming may produce a spec (`docs/specs/`, committed on the
+work branch) and return control; plans stay scratch in `.plans/`. The
+standing rules live in `CLAUDE.md`'s dev-pipeline block.
 
 **Codex setup:** the recommended Codex configuration lives in the
 [`codex/`](codex/) directory — `config.reference.toml` (global model/reasoning
@@ -367,7 +373,7 @@ claude-code-starter/
 ├── .claude-plugin/
 │   └── marketplace.json    # local marketplace serving the tob-* plugins
 ├── codex/
-│   └── config.reference.toml   # recommended Codex CLI setup for the pipeline
+│   └── config.reference.toml   # recommended Codex CLI setup for cross-review
 └── skills/                 # ambient knowledge (auto-invoked)
     ├── epic-planning/ execute-epic/ ship-issue/ cross-review/
     ├── ml-engineer/ software-dev/ frontend-engineer/ ui-designer/ viz/

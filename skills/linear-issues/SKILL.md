@@ -91,6 +91,9 @@ When the user wants to file a new issue:
    > ```
    > Reply `go` to file it, or tell me what to change.
 
+   A draft file the user approved at a ship-issue ship stop has been shown:
+   file it without asking for a second `go`.
+
 7. **File via MCP.** On approval, call `mcp__claude_ai_Linear__save_issue` with:
    - `team`: Engineering
    - `project`: the resolved project
@@ -136,6 +139,7 @@ When the user says "add a note", "comment on ENG-NNNN", or wants to surface ephe
 - Use `mcp__claude_ai_Linear__save_comment(issueId, body=<note>)`.
 - **Never edit the description for this.** The description is the durable record; comments are the conversation.
 - Comments do not need to follow the template — write them as the user said them.
+- Show the comment text before posting unless it is the user's own words verbatim. Post a new comment; edit an existing one only when asked.
 
 ## READ Flow
 
@@ -158,5 +162,5 @@ Load only what's relevant to the current flow. Don't preemptively load all three
 - **Using `save_issue` to add a comment.** Use `save_comment` for ephemeral context (chat quotes, decisions, notes from standup).
 - **Putting `## Repro` in a non-bug issue.** Repro is bug-specific. Use Methods for research, Scope for feature, Change for infra.
 - **Asking the user to fill in every field at creation.** Only TL;DR + Context are required at open. Type-specific sections are optional placeholders.
-- **Filing issues silently.** Always show the draft and wait for approval before calling `save_issue` for a new issue.
+- **Filing issues silently.** Always show the draft and wait for approval before calling `save_issue` for a new issue. (A draft approved at a ship stop counts as shown and approved.)
 - **Inferring the type from the user's role rather than the work.** An engineer filing a bug is filing a bug, not a research task. The work decides the type, not the author.

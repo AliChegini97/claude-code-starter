@@ -8,7 +8,7 @@ description: "Turn a goal, epic, or feature area into one-PR-sized Linear issues
 An epic decomposed against imagined architecture wastes every downstream
 phase. Investigate before decomposing. And write acceptance criteria *now*,
 before an implementation exists to bias them — the criteria written here are
-the contract that ship-issue's reviews and SHIP GATE check against. Vague
+the contract that ship-issue's review and ship stop check against. Vague
 criteria here become vibes-based review later.
 
 ## Phase 0 — Pin the goal
@@ -41,11 +41,9 @@ criteria here become vibes-based review later.
 
 Rules:
 
-- **One issue ≈ one context window ≈ one PR.** That window includes
-  ship-issue's own review ceremony (plan review, gates, diff reviews, retro
-  — several model passes), so budget roughly half a window of actual
-  implementation per issue. If finishing an issue would require compaction,
-  it's two issues. Sizing is a first-class property, not an afterthought.
+- **One issue ≈ one context window ≈ one PR.** If finishing an issue would
+  require compaction, it's two issues. Sizing is a first-class property, not
+  an afterthought.
 - Spikes are legitimate issues — but their deliverable is a decision or
   document, and they're labeled as such so nobody TDDs an investigation.
 - Order by dependency; record blocking relations explicitly.
@@ -77,13 +75,14 @@ least one negative/failure case, not just the happy path)
 (one line: why this fits one PR)
 ```
 
-## Phase 3 — Cross-check the decomposition
+## Phase 3 — Cross-check the decomposition (only when asked)
 
-Recommended for anything multi-week; skip for small epics. Invoke
-**cross-review in plan mode** with: the epic goal, the issue list (titles +
-goals + acceptance criteria), the dependency order, and the Phase 1 pointers.
-Ask specifically for: missing work, mis-sequencing, issues that look bigger
-than one PR, and criteria an implementer could satisfy two different ways.
+Run this only when the user asks for a second opinion and Codex is installed;
+otherwise skip it. Invoke **cross-review in plan mode** with: the epic goal,
+the issue list (titles + goals + acceptance criteria), the dependency order,
+and the Phase 1 pointers. Ask specifically for: missing work, mis-sequencing,
+issues that look bigger than one PR, and criteria an implementer could satisfy
+two different ways.
 
 Triage per cross-review's rules and fold FIXes into the decomposition.
 **Single discovery pass only — no verification round.** Plans are cheap to
@@ -92,8 +91,8 @@ regenerate; the bounded-loop machinery is for code.
 ## Phase 4 — GATE, then write to Linear
 
 Present the summary table — `issue | goal | size | depends on` — plus any
-contested cross-review items, and get **explicit approval before creating
-anything in Linear**. Bulk-creating issues is outward-facing.
+contested cross-review items when Phase 3 ran, and get **explicit approval
+before creating anything in Linear**. Bulk-creating issues is outward-facing.
 
 On approval: create the epic/parent per team convention, the issues from the
 template, and the relations. Report the created IDs.
@@ -115,5 +114,5 @@ whether an epic is a Linear project or a parent issue. This skill owns the
 ## When NOT to use this skill
 
 - Implementing an existing issue → `ship-issue`.
-- Editing, closing, or commenting on single issues → plain Linear tools.
+- Editing, closing, or commenting on single issues → `linear-issues`.
 - A question about what an epic involves → just answer it.

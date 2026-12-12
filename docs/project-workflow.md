@@ -36,9 +36,7 @@ to merged PR in a single focused session and be reviewed as one coherent diff.
 If a piece of work can't fit that shape, it's not an issue — it's an epic, and it
 gets broken down further. Sizing to one-session-one-PR keeps diffs reviewable,
 keeps context windows sane, and makes progress legible: every merged PR closes
-exactly one issue. (The session budget includes ship-issue's own review
-ceremony — plan review, gates, diff and test-quality reviews, retro — so plan
-for roughly half a window of actual implementation per issue.)
+exactly one issue.
 
 The **`epic-planning`** skill does the breakdown — it turns a goal or feature
 area into one-PR-sized issues, each with acceptance criteria and verification
@@ -77,6 +75,6 @@ Project  (in Linear)
 ```
 
 Each issue, written in house style by `linear-issues`, carries its own context.
-Claude opens a session against an issue, implements it, and ships a PR that
-closes it — updating the issue as it goes, so the project's memory stays current
-for whoever, or whatever, works next.
+Claude opens a session against an issue, implements it, and opens a PR linked
+to it. Once you approve the ship stop it posts one comment on the issue, so the
+project's memory stays current for whoever, or whatever, works next.

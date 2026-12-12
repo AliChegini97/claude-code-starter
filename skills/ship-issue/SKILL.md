@@ -1,422 +1,224 @@
 ---
 name: ship-issue
-description: "Drive a Linear issue end-to-end to a shipped PR: plan + decorrelated review, PLAN GATE, TDD, diff review, SHIP GATE, PR, Linear update, mandatory retro. Use when the user wants to start, implement, work, address, take on, or ship a Linear issue — 'start ABC-123', 'work this issue', 'take ABC-42 to a PR'. Also accepts a spec path or plain description (anchorless mode). Prefer over ad-hoc implementation when a Linear issue ID is the starting point."
+description: "Take one Linear issue (or a spec path, or a plain description) to a reviewed pull request: fact-checked brief, tests first, one review round, and a stop for the user's approval before anything is pushed. Use when asked to start, implement, work on, fix or ship an issue ('start ABC-123', 'work this issue', 'take ABC-42 to a PR'), and before pushing more code to a branch that already has a PR (review comments, rework, a follow-up fix). Not for questions about a ticket, Linear edits without code, or docs-only changes."
 ---
 
-# ship-issue — Linear issue → shipped PR
-
-This skill is an **orchestrator**: the real work is done by capabilities that
-live elsewhere (`Explore` agents, `superpowers:test-driven-development`,
-`superpowers:subagent-driven-development`, `superpowers:brainstorming`,
-`/simplify`, `/code-review`, and the `cross-review` skill). This skill's value
-is the **sequence, the two gates, and the retro** — so the disciplined flow
-runs every time without re-deciding it. If a named skill or command is absent
-in this environment, do the equivalent inline and say so.
-
-Phase 0 declares the tier (fast/full) and builds the TodoWrite list from that
-tier's phase set, so progress is visible and every phase the tier includes
-actually runs. Gates and retro appear in every tier.
-
-## The two gates (the spine)
-
-Run autonomously *between* these two points; stop for explicit user sign-off
-*at* them:
-
-1. **PLAN GATE** — after decorrelated plan review, before any code.
-2. **SHIP GATE** — after diff review passes, before commit + push + PR
-   (outward-facing, hard to reverse).
-
-Both gates are a real stop — `AskUserQuestion` or an explicit wait for the
-user's turn. **Never a printed "GATE" banner that gets walked past in the same
-turn.** Everything between the gates runs without stopping unless something
-genuinely blocks; surface blockers rather than inventing answers to questions
-only the user can settle.
-
-## One-writer rule
-
-Claude is the only agent with write access to the tree. Codex (via
-cross-review) reviews read-only, always. Two writers is how these setups die.
-
----
-
-## Phase 0 — Intake
-
-1. Resolve the anchor from the user's message: a Linear issue ID, a
-   spec/design-doc path, or a plain description (see **Anchorless mode**
-   below). Ambiguous: ask.
-2. Linear-anchored: fetch the issue from Linear with relations. Read
-   description, priority, parent, attachments.
-3. **Extract the acceptance criteria AND the issue's `## Verification`
-   commands.** If either is absent or unfalsifiable, derive checkable AC
-   yourself and confirm them at the PLAN GATE — the SHIP GATE maps criteria to
-   tests and runs Verification verbatim, and vague AC here degrades that
-   mapping to vibes.
-4. If the issue carries a `## Spec` link, read that section before Phase 1 and
-   include it in every cross-review packet.
-5. Route to the right repo (multi-repo hub: follow the hub `CLAUDE.md`
-   routing; ambiguous: ask), then `cd` into it.
-6. Restate in 1–2 sentences what the issue actually asks. If it describes a
-   symptom with unknown root cause, note it — Phase 5 will likely split
-   something out.
-7. **Declare the tier — fast or full** (criteria under *Scaling the flow*) —
-   and build the TodoWrite list from that tier's phase set. Gates and retro
-   appear in every tier; the tier scales ceremony, never the spine.
-8. **Fresh-base check:** `git fetch origin`, then
-   `git rev-list --count HEAD..origin/main`. If behind — especially in a
-   worktree — update onto `origin/main` *before* investigating. Plans written
-   against a stale base get thrown away. Announce the base SHA.
-9. Scan related/blocking/sibling issues for scope overlap or already-merged
-   work before deep-diving.
-
-## Phase 1 — Investigate
-
-Understand before planning. Dispatch `Explore` agents (or read directly for a
-small change): entry points, data flow, where the bug or feature lives, every
-consumer a change would touch. Bugs: find the **root cause**, not the symptom.
-Contract/config/feature-gate changes: **enumerate every entry point and call
-site** — including deploy and launch scripts, not just runtime routes. For a
-UI affordance, confirm it's actually reachable on the target surface (web vs
-CLI) before planning a change to it (assuming CLI code is the web path is a
-recurring trap). Return file:line references concrete enough to plan against
-without re-exploring.
-
-## Phase 2 — Plan
-
-Draft to `.plans/<issue-id>.md` (scratch — never committed): the change, files
-touched, test strategy, constraints the repo `CLAUDE.md` enforces, open
-questions.
-
-Genuinely open-ended feature → invoke `superpowers:brainstorming` first,
-**scoped**: run its checklist items 1–8 only (context → questions → approaches
-→ design approval → spec at `docs/specs/<issue-id>-<topic>.md` → self-review →
-user spec review). Its item 9 ("invoke writing-plans") is **replaced by
-returning control to this skill** — ship-issue, not brainstorming, owns what
-happens after the spec. Put the override in the invocation itself: "You are
-running inside ship-issue, which owns the pipeline. After the user approves
-the spec, STOP — do not invoke writing-plans or any other skill; report the
-spec path back. Create checklist tasks for items 1–8 only." Before committing
-the spec, create this issue's branch per Phase 4 step 1 (branch creation moves
-earlier for this tier; announce it, skip re-branching at the PLAN GATE) — a
-spec never lands on main.
-
-**Plan format tiers.** Small (≤2 files, no new interfaces): the loose
-`.plans/` draft suffices. Large (≥3 distinct tasks, new interfaces, or
-anything you'd hesitate to hold in one context window): write
-`.plans/<issue-id>.md` in the `superpowers:writing-plans` **format** —
-Goal/Architecture/**Global Constraints** header; per-task **Files + Interfaces
-(Consumes/Produces, exact signatures)**; bite-sized checkbox steps with
-complete code; its No-Placeholders rules and Self-Review. Location and
-lifecycle stay ours: `.plans/`, never committed (this is the "user preference"
-writing-plans defers to). Do **not** offer writing-plans' execution-choice
-menu — Phase 7 decides execution after the PLAN GATE. In the plan header,
-replace the stock "REQUIRED SUB-SKILL" line with: "For agentic workers:
-execute via superpowers:subagent-driven-development; when all tasks complete,
-STOP and return to ship-issue Phase 8 — do NOT invoke
-finishing-a-development-branch."
-
-A plan touching schema or data migrations must state its expand/contract
-strategy and rollback plan.
-
-## Phase 3 — Decorrelated plan review
-
-Two independent lenses, in parallel where possible:
-
-- **cross-review, plan mode** (Codex — the decorrelated lens). Packet: the
-  plan + acceptance criteria + Phase 1 file:line pointers + the governing spec
-  section, when one exists. Also ask: **should this plan have been
-  large-tier?** — a decorrelated check on the plan-format sizing call.
-- **One Claude reviewer subagent** with a distinct domain lens where the
-  change warrants it (soundness/security, or a domain specialist for infra /
-  pipelines).
-
-**Reviewer floor: at least one independent reviewer, always.** If Codex is
-unavailable, the Claude reviewer subagent becomes mandatory — and the gate
-summary says so.
-
-Reconcile: verify any claim that would change the plan against the actual
-code; adopt what's grounded. **When both reviewers independently flag the same
-thing, treat it as a strong signal — resolve it at the gate, don't override it
-silently.** Carry contested items (claim vs. counterclaim) into the gate
-summary.
-
-## Phase 4 — PLAN GATE (hard stop)
-
-Present: the finalized plan, what changed from the draft, key decisions, and
-unresolved cross-review escalations. Get explicit approval. Revise and
-re-confirm if pushed back.
-
-On approval, in this order:
-1. **Branch** off freshly-fetched `origin/main`, per the repo `CLAUDE.md`
-   branch convention; absent one, `<handle>/<issue-id>` lowercase, where
-   `<handle>` is the local-part of `git config user.email`. Never rename an
-   existing branch onto the task. Announce branch + base SHA. If Phase 2's
-   spec tier already created the branch, skip re-branching — just confirm
-   you're on it.
-2. **Move the Linear issue to In Progress.** This happens at PLAN GATE
-   approval even when the branch was already created earlier by Phase 2's spec
-   tier — gate approval, not branch creation, is the start-of-work signal.
-   (No Linear issue → skip; see Anchorless mode.)
-
-## Phase 5 — Scope hygiene
-
-Work that's real but out of scope (root cause behind a symptom, follow-up,
-refactor): **file a sibling Linear issue** — same parent, related-to this one,
-clear scope statement, the requirements discovered — rather than silently
-growing the PR. Note in the plan why this PR is complete without it.
-(Anchorless: append to the plan's `## Split out` list instead.)
-
-Also check the planned — and later the actual — diff against the issue's
-`## Non-goals`: drifting into a declared non-goal is scope creep even when
-it's adjacent to the change.
-
-## Phase 6 — Test-plan review
-
-Enumerate the concrete red tests the plan implies (name + what each asserts)
-before writing any. Review the set — full parallel reviewers for large
-changes, a single reviewer subagent for small ones. **One subagent reviewer is
-the floor even for small changes** — a self-check by the plan's author is the
-correlated failure this pipeline exists to avoid. **The reviewer packet
-carries the proposed test list AND the existing tests in the areas touched**
-(a reviewer who can't see the neighbors approves duplicates and
-contradictions). Review for:
-
-- every test earns its place (cut count-inflation and duplicate coverage)
-- pins real behavior a plausible regression would break
-- honors intent in *neighboring existing tests* (don't contradict an old
-  guarantee)
-- the high-value missing edge cases — empty/null, boundaries, failure paths —
-  not an ocean of hypotheticals
-
-Autonomous (no user gate); if it materially changes scope, say so.
-
-## Phase 7 — Implement (red/green TDD; SDD for large plans)
-
-Invoke `superpowers:test-driven-development` and follow it strictly: failing
-test first, fail for the right reason, minimal code to green, refactor. Small
-increments; suite green after each. Match the repo's test layout (find a
-sibling test and mirror it). Repo `CLAUDE.md` contract/design rules are gates,
-not suggestions.
-
-**Large issues** (writing-plans-format plan, ≥3 tasks): execute via
-`superpowers:subagent-driven-development` instead of inline TDD. Standing
-overrides while inside it: (1) its terminal step,
-finishing-a-development-branch, is **replaced by returning to Phase 8** —
-never present its merge/PR menu; the SHIP GATE and Phase 11 own shipping.
-(2) Per-task local commits on the issue branch are allowed; the SHIP GATE
-guards push + PR, not local commits. (3) Implementer subagents are Claude and
-satisfy the one-writer rule — that rule targets Codex. (4) Copy the
-no-AI-attribution rule into every dispatch's global-constraints block. When
-SDD ran, its final whole-branch review replaces Phase 9 step 1; Phase 9 step 2
-(cross-review diff mode) **still runs** — SDD has no decorrelated reviewer.
-/simplify becomes optional (task reviewers cover quality). If the session dies
-mid-plan, resume via the SDD ledger (`.superpowers/sdd/progress.md`) or
-`superpowers:executing-plans` on the `.plans/` file — prefer these over
-handoff when a formatted plan exists.
-
-No-unit-test changes (Terraform, pure config): substitute a **real dry-run**
-for red/green — `terraform plan`, schema validation, a parse of rendered
-output. Bare `validate` is not verification.
-
-This is the verifier loop — iterate against tests/types/lint as many times as
-it takes.
-
-## Phase 8 — Simplify
-
-`/simplify` on the diff. Apply the grounded findings, note skips with reasons,
-re-run tests to green. (When SDD ran in Phase 7 this is optional — its task
-reviewers cover quality; run it only if the diff still looks baroque.)
-
-## Phase 9 — Decorrelated diff review
-
-1. `/code-review` at an explicit effort level — `high`, or `ultra` for
-   full-pipeline tickets — with the pr-review-toolkit specialists
-   (`silent-failure-hunter`, `pr-test-analyzer`). Never bare `/review` — that
-   command is PR-only in this environment, and no PR exists yet at this phase.
-   Apply auto-fixes; verify adversarial findings against the code before
-   acting; add a regression test with each real fix. When SDD ran, its final
-   whole-branch review replaces this step (see Phase 7).
-2. Invoke **cross-review, diff mode** (Codex); its loop policy governs.
-
-Behavior-changing judgment calls and surviving contested findings are **held
-for the SHIP GATE**, not resolved autonomously.
-
-## Phase 9.5 — Test-quality review
-
-Code review asks "is the code right"; this asks "would the tests notice if it
-weren't." Dispatch `pr-review-toolkit:pr-test-analyzer` with the branch diff,
-the acceptance criteria, and Phase 6's reviewed test list. It judges:
-
-1. **Would it actually fail?** For the 1–2 most critical behaviors, do a
-   mutation spot-check — invert the condition, drop the guard — and confirm a
-   test catches it. A test that can't fail is documentation, not a test.
-2. **No tautologies or mock echoes** — never assert that a mock returns what
-   it was stubbed to return, never restate the implementation.
-3. **The Phase 6 contract survived implementation** — every test the reviewed
-   plan called for exists or its cut is justified in one line; failure paths
-   and boundaries are the first thing dropped under pressure, so check them
-   by name.
-4. **Deterministic** — no sleeps, wall-clock, ordering, or network
-   dependencies that will flake in CI.
-5. **Names state behavior**, not implementation.
-
-Output: a per-criterion quality verdict — **strong / weak / absent** — carried
-into the SHIP GATE mapping. Weak or absent on a load-bearing criterion goes
-back through Phase 7 before the gate, not into a gate-summary footnote. Runs
-in every tier, SDD or inline (SDD's task reviewers check per-task spec
-compliance; whole-branch test quality is nobody's job until here).
-
-## Phase 10 — SHIP GATE (hard stop)
-
-Confirm with the user before anything outward-facing. The summary must:
-
-- **Map each acceptance criterion to the test that exercises it, with Phase
-  9.5's quality verdict (strong / weak / absent) beside each.** Explicitly
-  label anything only *assumed* or *manually verified*. Never claim a path is
-  covered unless a test actually runs it — an overstated coverage claim is
-  worse than an honestly flagged gap, and "covered" requires at least a
-  *weak* verdict, never an absent one.
-- **Run the issue's `## Verification` commands verbatim and paste their
-  output** in the gate summary. (AC derived at Phase 0: run the checks
-  confirmed at the PLAN GATE instead.)
-- **User-visible behavior changed → README/docs delta included in the diff, or
-  explicitly waived** by the user here.
-- Show contested cross-review findings as claim vs. counterclaim for the
-  user's call.
-- Multi-ticket runs: roll up every ticket's disposition so nothing is
-  silently dropped. Anchorless runs: surface the plan's `## Split out` list.
-
-On approval — in the same turn the user grants it, never earlier — create the
-marker file `.plans/<issue-id>.approved`. The `hooks/gate-guard.sh` hook
-refuses `git push` / `gh pr create` without it; the marker is the machine
-record that this gate actually happened.
-
-## Phase 11 — Ship
-
-1. `git fetch origin && git rebase origin/main`; resolve conflicts; re-run the
-   suite to green. Never push onto a base that has moved.
-2. Stage only files belonging to this change. **Exclude `.plans/` and
-   `.review/`.** Never `git add -A` blindly.
-3. Commit per the repo's message convention, referencing the issue and any
-   split-out siblings. Honor the attribution rule in the global/repo
-   `CLAUDE.md`.
-4. Push `-u origin <branch>`.
-5. `gh pr create --body-file` (not inline) with a real body: what/why, key
-   pieces, testing, sibling links. If the call fails mid-flight, **check
-   `gh pr view` before retrying** — don't create a duplicate.
-6. **One default check poll:** `sleep` ~60–120s, then `gh pr checks`. Report
-   red checks before declaring shipped — red goes to Phase 11.5, not into the
-   void. No stream-watching.
-
-## Phase 11.5 — PR follow-through
-
-- **Human review comments** → `superpowers:receiving-code-review`: verify
-  claims against the code before implementing, push back with evidence where
-  the feedback is wrong, no performative agreement.
-- **Red CI** → bounded triage: classify flake vs. real. Real → fix via TDD
-  (red test reproducing the failure first) plus a regression test; flake → one
-  re-run. Iterate until green or genuinely blocked — then report the blocker
-  rather than looping.
-
-## Phase 12 — Linear update
-
-Attach the PR to the issue. If the branch name doesn't match Linear's
-auto-link convention, this manual attach is what links them — don't skip it on
-the assumption automation caught it. The issue has been In Progress since the
-plan gate; only re-assert state if something reverted it. Closing the issue is
-deliberately owned by `linear-issues` — merged ≠ Done. (No Linear issue →
-skip; see Anchorless mode.)
-
-## Phase 13 — RETRO (mandatory — ~5 minutes, before declaring done)
-
-Read `.review/journal.md` (this issue plus recent ones) and answer three
-questions:
-
-1. **Promote:** has any finding class now appeared **≥2 times across
-   issues**? Draft the exact diff — a repo `CLAUDE.md` rule, or an edit to one
-   of these skills — show it, apply on approval. A lesson that isn't a diff
-   will be relearned.
-2. **Demote:** did any pipeline rule fire zero times across recent issues
-   while costing friction? Propose removing or relaxing it. Scar tissue pays
-   rent or comes out.
-3. **Calibrate:** what did cross-review's verification round actually catch?
-   Consistently empty → evidence the caps are right. Consistently real →
-   evidence to revisit them.
-
-Append one line to the journal:
-`RETRO <issue>: promoted <n>, demoted <n>, r2-yield <n>`.
-The output of this phase is **config diffs, not prose**. An applied promotion
-is **committed and pushed in the config repo in the same retro** — an
-uncommitted lesson is lost on every other machine. The global
-`~/.claude/CLAUDE.md` is the single home for promoted standing rules.
-
-## Phase 14 — Optional extras (only when asked)
-
-- **Live verification:** follow repo `CLAUDE.md` conventions for dev servers;
-  run only the relevant specs, not the whole suite (the suite already ran
-  green — this phase verifies the flow, not the world); don't kill or hijack
-  the user's already-running processes (dev servers, watchers) without asking;
-  never point destructive tests at a production-backed service; **timebox** —
-  if a flow wedges, report and stop rather than looping.
-- **CI watch + merge:** beyond Phase 11's single default poll, poll again only
-  after a `sleep`, never stream-watch. Merge only on green. In a worktree,
-  merge **without** `--delete-branch` (the auto-checkout of main fails);
-  delete the remote branch as a separate step. Afterwards, state the resulting
-  git/worktree state explicitly.
-
----
-
-## Anchorless mode
-
-The anchor is a parameter, not this skill's identity. Intake accepts a Linear
-issue ID, a spec/design-doc path, or a plain description. Without a Linear
-issue, the Linear-specific steps become conditional no-ops — Phase 0's fetch,
-Phase 4's In Progress move, Phase 5's sibling filing to Linear, Phase 12's PR
-attach. Everything else — tiering, gates, decorrelated reviews, TDD/SDD,
-retro — runs identically.
-
-- Derive `<issue-id>` as a short slug from the anchor (e.g.
-  `fix-relay-token-fallback`) — branch name, plan file, and gate marker all
-  key off it.
-- Sibling-worthy scope discoveries with no Linear to file into go to a
-  `## Split out` list in the plan file, surfaced at the SHIP GATE.
-
-## Conventions this skill always honors
-
-Re-read the global `~/.claude/CLAUDE.md` and the repo/hub `CLAUDE.md` at the
-start of a run — they override anything written here. Fresh base, one writer,
-bounded critic loops, real gates, scratch-dir hygiene (`.plans/`, `.review/`),
-and no AI attribution all live in the global dev-pipeline block — that block
-is the single home for them; follow it there rather than a restated copy here
-(triple-encoding causes divergence). Rules specific to this skill:
-
-- **TDD is not optional** for features, bug fixes, and refactors (throwaway
-  scripts and pure config excepted, with a dry-run substitute).
-- **The SHIP GATE marker is written only at approval** — create
-  `.plans/<issue-id>.approved` in the turn the user says ship, never earlier;
-  `hooks/gate-guard.sh` treats its existence as proof the gate happened.
-
-## Scaling the flow
-
-The tier is declared at Phase 0 intake and fixes the TodoWrite phase set:
-
-- **fast** — a one-file config fix or similarly small, well-understood change:
-  collapse Phases 1–3 into a quick read plus a single independent plan review
-  (Codex plan mode; Codex unavailable → the Claude reviewer subagent,
-  mandatory). Phase 6 runs with a single reviewer subagent.
-- **full** — a multi-file feature, or anything touching auth, data, contracts,
-  migrations, or user-visible behavior: every phase, full parallel reviews.
-
-Both gates and the retro run in every tier; the Phase 3 reviewer floor holds
-in every tier — there is no tier with zero independent review. When unsure,
-lean full.
-
-## When NOT to use this skill
-
-- Investigation/debugging with no intent to ship yet →
-  `superpowers:systematic-debugging` to find the root cause, then
-  `linear-issues` to file what's found, then this skill to fix it.
-- A question about a ticket → just answer.
-- Linear CRUD without implementation → `linear-issues`.
-
-Work not anchored to a Linear issue is **not** an exclusion — run it through
-Anchorless mode.
+# ship-issue
+
+A contract, not a procedure. It states what must be true before code, before a push and after
+the PR, where to stop for the user, and which agents to run. How you get there is your
+judgement. A repo's `CLAUDE.md` wins where it speaks, including when it names its own ship
+process; the global `CLAUDE.md` applies throughout.
+
+Measured over past runs, the cost of shipping an issue came from agents, from the main
+session's own growing context, and from waiting; the instructions were about 1% of it. The
+catches came from four places: checking the issue's facts, one design review on risky designs,
+one review of the final diff, and a run at real scale. This file keeps those four, fixes which
+agents run, and forbids what cost most and found least.
+
+These rules bind the main session. A sub-agent does only the task it was handed: it starts no
+agents, pushes nothing, writes nothing to Linear and does not stop for approval.
+
+**Does not apply** to docs-only and comment-only changes, to config changes that set no flag
+below, or to commits in the starter repos that hold this file: show the diff, ask, push.
+
+## Record
+
+- **Brief:** `.plans/<ISSUE-ID>.md` in the main checkout (the first path `git worktree list`
+  prints; a short slug when there is no issue), at most 150 lines. Command output, findings,
+  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. A later step
+  needs only these files.
+- **Gate key:** `.plans/<branch basename>.md` (the part after the last `/`) at the root of the
+  worktree being pushed. While it exists, the ship-gate hook blocks a push until
+  `.plans/<branch basename>.approved` sits beside it. As the first action on the
+  branch, check whether the key exists (this disk ignores case): if it does, keep it (it may
+  be the brief); if not, create it with one line naming the brief's path. Then delete any
+  `.approved` beside it: that marker is written only after the user's yes. With no key the push
+  is unguarded.
+- **Journal:** one line per shipped issue in the main checkout's `.review/journal.md`:
+  `RETRO <branch basename> (<ISSUE-ID>): size, flags, session model, agents with their
+  models, findings fixed/rebutted, mutants caught/survived, one lesson or none`. The prefix is
+  what the reminder hook looks for; the line is not a retro. If the push came from another
+  worktree, append it to that worktree's `.review/journal.md` too.
+
+## Size and risk (set in the brief, by rule)
+
+- **S:** at most 2 product files (tests and docs not counted) and no `contract` or `science`
+  flag. A bug fix inside those limits is S.
+- **L:** a new pipeline process, module or on-disk format, or more than one session of work.
+- **M:** everything else, and anything in doubt. A diff that outgrows its size takes the
+  larger row.
+
+Flags, independent of size: `gate` security, permission or fail-open logic; `contract` a new
+or changed on-disk format, schema or public interface; `science` a default that changes
+results, or a numeric result; `scale` an I/O path, memory, runtime or executor configuration;
+`infra` infrastructure as code or a migration.
+
+## Before any code
+
+1. Take the acceptance criteria and verification commands from the issue, its relations and
+   its comments (a separate call; the target branch and earlier corrections are usually
+   there). Where criteria are missing or cannot be checked, derive them and mark them derived.
+2. Check yourself, without an agent fan-out, every fact the design rests on (line references,
+   sizes, diagnoses, measured numbers) against today's code and live state, and list the
+   corrections with file:line. Past issues had a wrong or stale premise more often than not.
+   For a memory, runtime or I/O diagnosis, name the measurement that would prove it wrong.
+3. Resolve the base branch, never assume it: the issue's stated target, else the repo's
+   documented base, else `git symbolic-ref --short refs/remotes/origin/HEAD`. If the issue and
+   the repo's docs disagree, that is a decision. Fetch it fresh.
+4. Choose the branch: an existing branch or PR for this work is used as it is; else the repo's
+   convention; else the name Linear gives the issue; else your prefix on the repo's other
+   branches, then a slug.
+5. An open issue, here or upstream, that would change this issue's inputs or its reason to
+   exist is a decision: build now, wait, or narrow.
+6. Write the brief: corrections; the design as interfaces and contracts, with code only where
+   it is subtle; the test list (name, what it asserts, why it fails today); verification
+   commands; size, flags, base and the agents you will use; split-outs; and the decisions only
+   the user can make (scope, spend, an interface others use), each with a recommended default.
+   For anything else, take the default and list it at the ship stop. For `scale` or `science`,
+   name the **scale or validation run**: dataset (chosen for power, not convenience), what it
+   is compared against, pass bars (runtime, peak memory, output equality), rough cost, and who
+   submits it. For `infra`, name the real dry run that replaces red/green, and for a migration
+   the expand/contract steps and the rollback.
+7. Run the design review if the Agents table calls for one. Fix or rebut each finding; what
+   stays contested is a decision.
+
+**Plan stop.** Stop and wait only when something is open: a decision (step 3, 5, 6 or 7), a
+correction that
+changes scope, a scope cut or addition, a contested design finding, size L, or a reviewer the
+table does not list. Ask in prose, one recommended default per item, in at most 30 lines, and
+link the brief instead of pasting it. With nothing open, say the size, flags, base, agents
+and any derived criteria in a few lines of chat and carry on.
+
+Either way, then: create the branch off the fresh base unless it exists (in a new worktree
+unless the checkout is clean and on the base), settle the gate key, and move a Backlog or Todo
+issue to In Progress. No other Linear write happens before the ship stop.
+
+## Before any push
+
+1. Tests come first, from the test list. Each new test is seen failing before its code
+   exists, for the reason the brief gave; the fail and pass counts go in the record.
+2. The suite's result equals the base commit's result plus the new tests passing. Run the
+   whole suite where it can run, because targeted subsets have missed repo-wide checks. A
+   failing test is re-run on the base commit; if it fails there too it is listed, not fixed.
+   A suite, dry run or check that cannot run on this machine is listed at the stop as not run,
+   with the command for the user.
+3. One writer: the main session for S; one implementer agent for M and L, given the brief and
+   the test command. Review fixes and later rework are made by the main session when they are
+   small or it
+   wrote the code, otherwise by a fresh agent given the findings, the diff and the test
+   command.
+4. A cleanup pass the repo requires (for example simplify) runs once, on the finished diff,
+   before the review and not on fix commits. Its agents go in the plan, not as reviewers.
+5. One review round on the committed diff, per the Agents table. Each finding is fixed (with
+   a regression test when behaviour changes) or rebutted with evidence, once. What stays
+   contested goes to the stop.
+6. After the reviewers return, the main session runs the mutants the tests reviewer named,
+   one at a time: confirm the named test passes unmutated, apply the edit, run the test,
+   restore the file, record caught or survived in a file. A survivor is a finding. Finish with
+   `git status --porcelain` empty.
+7. Rebase on the freshly fetched base. If the base moved, an agent wrote the code or a
+   fix landed since the last run, re-run the verification commands verbatim and save the
+   output.
+8. Nothing has left the machine: no push, no PR, no Linear text, and no cloud run without a
+   yes that named it.
+
+**Ship stop, every time.** Show at most 40 lines, with paths for anything longer, leaving out
+what is empty: the diffstat; each criterion against its test with a verdict (strong, weak,
+absent, assumed); the tail of the verification output; what could not be run; deviations from
+the brief and defaults taken; findings fixed, rebutted and contested, the contested ones as
+claim against counterclaim; mutants caught and survived; the scale run (passed with numbers,
+not yet run with its bars and cost, or not required); docs changed, or needed and not changed;
+the Linear comment and each split-out as draft files; agents used against the plan; and what a
+yes publishes (branch, base, new or existing PR, any force-push, any cloud run with its cost).
+End the stop by saying that after an hour or more it is cheaper to answer in a new session
+than to revive this one.
+
+On yes, in that turn and in this order: write the approved `HEAD` sha into the `.approved`
+marker; push with the worktree path written out, not in a variable (the hook cannot resolve
+one); open the PR with `cd <worktree path> && gh pr create --base <base> --body-file <file>`
+(`--draft` while a scale run is pending; if it fails, check `gh pr view` before trying
+again), or push as the repo documents where it has no PRs; post the Linear comment; file the
+approved split-outs as siblings, searching first so none is filed twice; write the journal
+line.
+
+**Later pushes.** Rework after the first push (review comments, a fix after a scale run)
+needs no new brief: the comment or the failed bar is the criterion. Before writing that code,
+settle the gate key again so the hook blocks this push too. It gets one correctness
+reviewer on the new commits and a ship stop for that delta; the yes writes the marker again. A
+second issue on an existing branch is a new issue: this whole contract, on that branch. Any
+other later push (tests, fixtures, docs, a clean rebase, the PR text): show it, ask, push.
+
+## After the PR
+
+- The PR body carries what and why, the verification output, and the scale run's numbers, or
+  "pending" with its bars. A failed bar is rework (see Later pushes), and the run repeats at the
+  new
+  commit.
+- Do not wait on CI or a scale run: record how to check it in the brief and end the turn.
+  Read the result when asked or when it is in. A flake gets one re-run; a real test failure
+  gets a failing test first, then the fix.
+- Linear: confirm the PR is linked to the issue (the integration links by branch name) and
+  add the link only if it is missing. Comments are new replies; do not edit an existing
+  comment or the issue text unless asked. Do not close the issue.
+- For each review comment, check the claim against the code, then fix it or draft a rebuttal
+  with evidence. Replies on the PR are shown to the user before they are posted.
+- Merge only when asked.
+- A retro runs only after a wave or an anomaly: a defect found by an outside reviewer or a
+  scale run, a failed bar, or an agent that was not in the plan. It appends
+  `ESCAPE <ISSUE-ID>: what, found by whom` to the journal and, on the second occurrence,
+  proposes a rule as a diff shown to the user. It never applies or commits one.
+
+## Agents
+
+Every agent this skill starts is a fresh Agent call with an explicit model and effort `high`:
+`model: opus`, except that the correctness reviewer runs on a different model from the writer
+(`fable` when the writer ran on `opus`). No agent runs at `max` or `ultra` effort.
+`/code-review` does not replace a reviewer, because it runs in the main session's context.
+
+Reviewers are the only model critics. Each gets the acceptance criteria and its input (a diff
+is `<base>...HEAD`), never the writer's reasoning, and makes one pass. Each returns at most 10
+ranked findings with file:line and a way to reproduce, and no style notes. Every correctness
+lens lists the input variants the change must handle (layouts, types, empty input, consistency
+across inputs) and names any with no test. A pre-merge gate that is still open (a scale run, a
+smoke test) is not a finding.
+
+| When | Agents | Lens | Input |
+|---|---|---|---|
+| `gate` at any size; `contract` or `science` at M or L; any L. Before the plan stop | 1 | Break the design; silent wrong results first | Brief and the files it cites |
+| `gate`, and that pass found a blocker or a major | 1 more | A fresh second design pass | Amended brief |
+| S, no `gate` | 1 | Correctness, regressions, failure handling, and a verdict on each criterion's test | Diff |
+| M, no `gate` | 2 | (a) Correctness and regressions. (b) Tests against criteria, plus failure handling; names 2 or 3 mutants on the lines the issue rests on (file:line, the edit, the test that should fail) | Diff |
+| L, or `gate` at any size | 3 | Correctness; tests against criteria, naming 2 or 3 mutants; failure handling and what breaks only on the real executor | Diff |
+| `gate`, after fixes | 1, once more if it finds a new blocker | The fixes only | Fix commits |
+| Rework pushed to an open PR | 1 | Correctness of the new commits | New commits |
+
+## Not used
+
+Each of these cost a lot and found little in past runs, or duplicates something above:
+
+- An implementer and reviewer pair per task, and any per-task review.
+- A second full review round. It needs the user's say.
+- A separate review of the test list.
+- A multi-agent audit of the issue, or an Explore fan-out, before or instead of the brief.
+- Resuming a multi-agent run to recover one agent. Start that agent again on its own.
+- Another vendor's reviewer, unless one is installed and the user asks. Offer it at the ship
+  stop for `gate` code in a repo that has no human reviewer.
+- Any superpowers skill other than test-driven-development and systematic-debugging.
+
+One issue, bundle or wave per session, because every stop re-reads the whole context. If this
+session already holds unrelated work, say so before starting and recommend a fresh one; the
+user decides.
+
+## Variants
+
+- **No issue:** the anchor is a spec path or a description. Skip the Linear steps; split-outs
+  stay in the brief and are shown at the ship stop.
+- **Several issues in one PR:** one brief named after the first issue, listing the others;
+  one ship stop.
+- **Several repos or bases:** one gate key per pushed worktree; one review round, given every
+  worktree's diff; their ship stops are shown and answered together.
+- **Wave**, only when the user asks for several issues at once: issues whose files do not
+  overlap, each in its own worktree, with one agent for its brief and a fresh one for its code.
+  All briefs first, then one plan stop for the wave, then one ship stop per PR. Heavy
+  or shared-resource suites run one issue at a time.

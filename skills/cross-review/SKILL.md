@@ -1,6 +1,6 @@
 ---
 name: cross-review
-description: "Decorrelated second-opinion review from local OpenAI Codex (read-only `codex exec`) on a plan or diff: triage findings FIX/REBUT/ESCALATE, one bounded verification pass. Use when the user says cross-review, second opinion, ask codex, get Codex's opinion, or \"have the other model check this\" \u2014 and at ship-issue's plan-review and pre-PR checkpoints. Codex never writes."
+description: "Decorrelated second-opinion review from local OpenAI Codex (read-only `codex exec`) on a plan or diff: triage findings FIX/REBUT/ESCALATE, one bounded verification pass. Use only when the user asks: cross-review, second opinion, ask codex, get Codex's opinion, or \"have the other model check this\". Needs the Codex CLI installed and logged in; never invoked automatically by another skill. Codex never writes."
 ---
 
 # cross-review — decorrelated review via Codex
@@ -31,9 +31,8 @@ never into another autonomous round.
 ## Preconditions
 
 1. `codex login status` must exit 0. If Codex is missing or unauthenticated:
-   tell the user the fix (`codex login`), then run the fallback ladder (see
-   Failure handling) so the review still happens — the gate summary says which
-   reviewer ran. Never silently skip.
+   tell the user the fix (`codex login`) and stop. There is no fallback
+   reviewer; say plainly that no cross-review ran. Never silently skip.
 2. Ensure `.review/` exists and is ignored. If `.review/` is not covered by
    `.gitignore`, append it to `.git/info/exclude` (repo-local, uncommitted).
    `.review/` contents are scratch and must never be committed.
@@ -174,32 +173,24 @@ crisp — not to resolve it autonomously.
 
 ### 8. Report
 
-Produce the triage table: `id | severity | claim (short) | verdict | status`.
-Invoked standalone → present it now. Invoked by ship-issue → fold it into the
-upcoming gate summary, with contested items shown as claim vs. counterclaim.
+Produce the triage table: `id | severity | claim (short) | verdict | status`,
+and present it with contested items shown as claim vs. counterclaim.
 
 ### 9. Journal — append to `.review/journal.md`
 
 One block per run: date, issue/branch, mode, findings by severity, verdict
 counts (FIX/REBUT/ESCALATE), round-2 yield (did verification catch anything
-real?), contested count. The ship-issue retro reads this file; per-round yield
-is the evidence that argues the loop caps up or down over time.
+real?), contested count. Per-round yield is the evidence that argues the loop
+caps up or down over time.
 
 ## Failure handling
 
 - **Codex unavailable** (missing, unauthenticated, or a call fails and won't
-  retry): substitute down the fallback ladder — never proceed reviewless.
-  - **diff mode** → `/code-review` at `high` effort (`ultra` for full-pipeline
-    tickets), triaged the same way.
-  - **plan mode** → a fresh-context adversarial Claude subagent given ONLY the
-    packet — never the implementer's reasoning (the contamination rule that
-    protects Codex's independence is the only independence a same-model
-    reviewer has).
-
-  Decorrelation is lost; adversarial review is not. The gate summary says
-  which reviewer actually ran.
-- Codex call fails mid-run (network, auth expiry): report it, present whatever
-  triage is complete, run the fallback for the missing pass — flagged loudly
-  at the next gate.
+  retry): say so, give the fix, and stop. Do not substitute another reviewer:
+  this skill's only value is a reviewer from a different vendor, and a
+  same-model stand-in reported under its name would misstate what ran.
+- Codex call fails mid-run (network, auth expiry): report it and present
+  whatever triage is complete. The missing pass is not replaced; say which
+  pass did not run.
 - Codex returns zero findings on a large diff: treat with mild suspicion, note
   it in the journal, proceed. An empty review is data, not absolution.
