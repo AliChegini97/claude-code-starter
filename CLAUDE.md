@@ -88,23 +88,29 @@ Standing conventions (a repo `CLAUDE.md` overrides these where it speaks):
   with" footers).
 - **Python:** use `uv` for dependency management.
 - **Scratch dirs:** `.plans/` and `.review/` are never committed.
-- **Superpowers interop:** inside ship-issue, only test-driven-development
-  and systematic-debugging; an issue with acceptance criteria has had its
-  design phase. Outside it: specs → `docs/specs/`, committed on the work
-  branch (never main); plans → `.plans/`, never committed; brainstorming stops
-  after my spec review. Worktrees: yes to isolation when offered.
+- **Superpowers interop:** inside ship-issue, only test-driven-development and
+  systematic-debugging; an issue with acceptance criteria has had its design
+  phase. Outside it: specs → `docs/specs/`, committed on the work branch;
+  plans → `.plans/`, never committed; brainstorming stops after my spec
+  review. Worktrees: yes to isolation when offered.
 - **Debugging:** any bug or unexpected behavior → `superpowers:systematic-debugging`
   first; root cause before any fix. Then linear-issues to file it and
   ship-issue to fix it. A bug met inside a ship-issue run is fixed there or
   listed as a split-out.
-- **Inherited issues:** before planning an issue someone else wrote, check, in
-  the main session or with one agent and never an agent fan-out, every factual
-  claim its design depends on (line refs, sizes, diagnoses, measured numbers)
+- **Inherited issues:** before planning an issue someone else wrote (in a
+  ship-issue run, when I say yes at the start stop), check, in the main
+  session or with one agent and never an agent fan-out, every factual claim
+  its design depends on (line refs, sizes, diagnoses, measured numbers)
   against today's code and live state. Record the corrections in the brief
   and, once I have seen the draft, as a comment on the issue; never scope or
   sequence work from the issue text alone.
 - **Linear text:** show me the draft before posting. Reply with a new comment;
   edit an existing comment or the issue text only when I ask for that edit.
+- **Security guards and the parsers they rest on (ship-issue's `gate` flag):**
+  one of the listed reviewers runs real inputs over a shape grid, old
+  behaviour against new, instead of only reading the code; each case that
+  finds something becomes a test. Code-reading review has repeatedly missed
+  guard bypasses that this caught.
 - **Rule home:** this global CLAUDE.md is the single home for standing rules
   promoted by retros. A retro proposes adding or removing a rule as a diff; it
   is applied only in a session opened in the config repo that holds this file.

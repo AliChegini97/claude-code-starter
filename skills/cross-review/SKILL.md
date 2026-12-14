@@ -53,8 +53,8 @@ acceptance criteria + the governing spec section, when one exists. Rubric:
 - a materially simpler alternative, if one exists
 
 **diff** — reviewing implemented code before PR. Packet: the issue's
-acceptance criteria + `git diff <base>...HEAD` + a one-paragraph test summary
-(what ran, what's green). Rubric:
+acceptance criteria + `git diff origin/<base>...HEAD` + a one-paragraph test
+summary (what ran, what's green). Rubric:
 - correctness bugs
 - deviations from acceptance criteria
 - unhandled edge cases and failure paths

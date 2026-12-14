@@ -8,9 +8,10 @@ description: "Run an epic end-to-end: read its child issues from Linear, pick th
 epic-planning ends at "report the created IDs"; ship-issue intakes one ID.
 This skill is the sequencer between them: it owns issue *order* and epic
 *state*, and delegates each issue's actual execution to `ship-issue`,
-unmodified. It adds no stops of its own and never bypasses ship-issue's: an
-epic-level "keep going" is not approval at any issue's start stop or ship
-stop, which always wait, or at a plan stop that ship-issue says is open.
+unmodified. Its only stop of its own is the pause after each issue, and it
+never bypasses ship-issue's: an epic-level "keep going" answers nothing
+ship-issue asks. The start stop and ship stop of ship-issue always wait; its
+plan stop waits when something is open.
 
 ## Input
 

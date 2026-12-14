@@ -77,8 +77,9 @@ least one negative/failure case, not just the happy path)
 
 ## Phase 3 — Cross-check the decomposition (only when asked)
 
-Run this only when the user asks for a second opinion and Codex is installed;
-otherwise skip it. Invoke **cross-review in plan mode** with: the epic goal,
+Run this only when the user asks for a second opinion. If Codex is missing, do
+not substitute a reviewer; say at Phase 4 that no cross-check ran and give the
+fix (`codex login`). Invoke **cross-review in plan mode** with: the epic goal,
 the issue list (titles + goals + acceptance criteria), the dependency order,
 and the Phase 1 pointers. Ask specifically for: missing work, mis-sequencing,
 issues that look bigger than one PR, and criteria an implementer could satisfy
@@ -90,12 +91,13 @@ regenerate; the bounded-loop machinery is for code.
 
 ## Phase 4 — GATE, then write to Linear
 
-Present the summary table — `issue | goal | size | depends on` — plus any
-contested cross-review items when Phase 3 ran, and get **explicit approval
-before creating anything in Linear**. Bulk-creating issues is outward-facing.
+Present the summary table — `issue | goal | size | depends on` — with each
+issue's draft as a file under `.plans/`, plus any contested cross-review items
+when Phase 3 ran, and get **explicit approval before creating anything in
+Linear**. Bulk-creating issues is outward-facing.
 
 On approval: create the epic/parent per team convention, the issues from the
-template, and the relations. Report the created IDs.
+approved drafts, and the relations. Report the created IDs.
 
 When a spec exists (Phase 0), write the created IDs back into the spec doc
 as a ledger table — `issue | goal | state` — so the spec tracks its own
