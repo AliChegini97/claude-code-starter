@@ -10,9 +10,9 @@ where it speaks, including when it names its own ship process; the global `CLAUD
 throughout.
 
 These rules bind the main session, and only the main session stops for the user. Every agent's
-prompt says: do only this task; start no agents, push nothing, write nothing to Linear; when a
-fact in the brief proves wrong or something needs the user's decision, finish what does not
-depend on it and return the question to the main session instead of deciding.
+prompt says: do only this task; start no agents or cloud runs, push nothing, write nothing to
+Linear; when a fact in the brief proves wrong or something needs the user's decision, finish
+what does not depend on it and return the question to the main session instead of deciding.
 
 **Does not apply** to docs-only and comment-only changes, to config changes that set no flag
 below, or to commits in the starter repos that hold this file: show the diff, ask, push.
@@ -21,9 +21,9 @@ below, or to commits in the starter repos that hold this file: show the diff, as
 
 - **Brief:** `.plans/<ISSUE-ID>.md` in the main checkout (the first path `git worktree list`
   prints; a short slug when there is no issue), at most 150 lines. Command output, findings,
-  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. Send suite
-  and command output straight to a file there and read only its tail or the failing lines,
-  never the whole output. A later step needs only these files.
+  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. Send suite,
+  test and verification output straight to a file there and read only its tail or the failing
+  lines, never the whole output. A later step needs only these files.
 - **Gate key:** `.plans/<branch basename>.md` (the part after the last `/`) at the root of the
   worktree being pushed. While it exists, the ship-gate hook blocks a push until
   `.plans/<branch basename>.approved` sits beside it. As the first action on the branch, check
@@ -63,7 +63,7 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
 **Start stop, every time.** Before any deeper work, ask in at most 15 lines per issue and wait:
 
 - **Size and flags:** your estimate from the issue as written, the rule behind it, and the
-  agents each plausible size would run (brief, code, review).
+  agents each plausible size would run (brief, code, design review, review).
 - **Fact-check** of the issue's claims: if someone else wrote the issue, say that it will be
   checked. If the user wrote it, ask: give its age and whether `git log` on the base shows
   commits since then to the files it names (do not open them), and recommend the check only
@@ -71,10 +71,13 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
 - **Base branch** (both answers where the issue and the repo's docs disagree), any criteria you
   derived, and any open issue that blocks or overlaps this one (step 5).
 
-Steps 3 and 6 are done by the main session for S. For M and L one agent does both, so the code
-it reads stays out of the main session: it returns the brief's path, each correction that
-changes scope, the decisions for the user, and any size or flag the start stop did not have.
-The main session then reads the brief, not the code.
+Steps 3 and 6 are done by the main session for S. For M and L one agent does both, given the
+issue ID, the start stop's answers (size, flags, base, fact-check on or off), the ref to read
+code at, any derived criteria, the brief's path and this file's path for steps 3 and 6. It
+writes the brief on its recommended defaults and returns its path, each correction that changes
+scope, the decisions for the user, and any size or flag the start stop did not have. The main
+session then reads the brief, not the code; a design finding or a user's answer the brief alone
+cannot settle goes to one fresh agent, which amends the brief or rebuts with evidence.
 
 3. Fact-check, when it is on: check, without an agent fan-out, every fact the design
    rests on (line references, sizes, diagnoses, measured numbers) against the fetched base's
@@ -119,9 +122,9 @@ issue to In Progress. No other Linear write happens before the ship stop.
    A suite, dry run or check that cannot run on this machine is listed at the stop as not run,
    with the command for the user.
 3. One writer: the main session for S; one implementer agent for M and L, given the brief and
-   the test command. Review fixes and later rework are made by the main session when they are
-   small or it wrote the code, otherwise by a fresh agent given the findings, the diff and the
-   test command.
+   the test command; it returns red and green counts, deviations and defaults taken. Review
+   fixes and later rework: the main session when it wrote the code or the fix is a few lines at
+   the cited line, else a fresh agent given the findings, the diff and the test command.
 4. A cleanup pass the repo requires (for example simplify) runs once, on the finished diff,
    before the review and not on fix commits. Its agents go in the plan, not as reviewers.
 5. One review round on the committed diff, per the Agents table. Each finding is fixed (with
@@ -165,9 +168,9 @@ ask, push.
 
 ## After the PR
 
-- The PR body carries what and why, the verification output, and the scale run's numbers, or
-  "pending" with its bars. A failed bar is rework (see Later pushes), and the run repeats at
-  the new commit.
+- The PR body carries what and why, the tail of the verification output, and the scale run's
+  numbers, or "pending" with its bars. A failed bar is rework (see Later pushes), and the run
+  repeats at the new commit.
 - Do not wait on CI or a scale run: record how to check it in the brief and end the turn.
   Read the result when asked or when it is in. A flake gets one re-run; a real test failure
   gets a failing test first, then the fix.
@@ -201,8 +204,8 @@ smoke test) is not a finding.
 | `gate` at any size; `contract` or `science` at M or L; any L. Before the plan stop | 1 | Break the design; silent wrong results first | Brief and the files it cites |
 | `gate`, and that pass found a blocker or a major | 1 more | A fresh second design pass | Amended brief |
 | S, no `gate` | 1 | Correctness, regressions, failure handling, and a verdict on each criterion's test | Diff |
-| M, no `gate` | 2 | (a) Correctness and regressions. (b) Tests against criteria, plus failure handling; names 2 or 3 mutants on the lines the issue rests on (file:line, the edit, the test that should fail) | Diff |
-| L, or `gate` at any size | 3 | Correctness; tests against criteria, naming 2 or 3 mutants; failure handling and what breaks only on the real executor | Diff |
+| M, no `gate` | 2 | (a) Correctness and regressions. (b) A verdict on each criterion's test, plus failure handling; names 2 or 3 mutants on the lines the issue rests on (file:line, the edit, the test that should fail) | Diff |
+| L, or `gate` at any size | 3 | Correctness; a verdict on each criterion's test, naming 2 or 3 mutants; failure handling and what breaks only on the real executor | Diff |
 | `gate`, after fixes | 1, once more if it finds a new blocker | The fixes only | Fix commits |
 | Rework pushed to an open PR | 1 | Correctness of the new commits | New commits |
 
