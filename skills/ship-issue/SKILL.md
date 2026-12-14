@@ -60,7 +60,8 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
 2. Resolve the base branch, never assume it: the issue's stated target, else the repo's
    documented base, else `git symbolic-ref --short refs/remotes/origin/HEAD`. Fetch it fresh.
 
-**Start stop, every time.** Before any deeper work, ask in at most 15 lines per issue and wait:
+**Start stop, every time.** Before any deeper work, ask in at most 15 lines per issue and wait.
+An item the answer leaves out is asked again, never assumed:
 
 - **Size and flags:** your estimate from the issue as written, the rule behind it, and the
   agents each plausible size would run (brief, code, design review, review).
