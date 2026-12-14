@@ -35,8 +35,7 @@ That last equivalence is load-bearing. An issue is sized so it can go from start
 to merged PR in a single focused session and be reviewed as one coherent diff.
 If a piece of work can't fit that shape, it's not an issue — it's an epic, and it
 gets broken down further. Sizing to one-session-one-PR keeps diffs reviewable,
-keeps context windows sane, and makes progress legible: every merged PR closes
-exactly one issue.
+keeps context windows sane, and makes progress legible: one merged PR per issue.
 
 The **`epic-planning`** skill does the breakdown — it turns a goal or feature
 area into one-PR-sized issues, each with acceptance criteria and verification

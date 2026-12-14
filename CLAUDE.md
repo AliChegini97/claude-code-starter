@@ -97,12 +97,12 @@ Standing conventions (a repo `CLAUDE.md` overrides these where it speaks):
   first; root cause before any fix. Then linear-issues to file it and
   ship-issue to fix it. A bug met inside a ship-issue run is fixed there or
   listed as a split-out.
-- **Inherited issues:** before planning an issue someone else wrote, check
-  yourself, without an agent fan-out, every factual claim its design depends
-  on (line refs, sizes, diagnoses, measured numbers) against today's code and
-  live state. Record the corrections in the brief and, once I have seen the
-  draft, as a comment on the issue; never scope or sequence work from the
-  issue text alone.
+- **Inherited issues:** before planning an issue someone else wrote, check, in
+  the main session or with one agent and never an agent fan-out, every factual
+  claim its design depends on (line refs, sizes, diagnoses, measured numbers)
+  against today's code and live state. Record the corrections in the brief
+  and, once I have seen the draft, as a comment on the issue; never scope or
+  sequence work from the issue text alone.
 - **Linear text:** show me the draft before posting. Reply with a new comment;
   edit an existing comment or the issue text only when I ask for that edit.
 - **Rule home:** this global CLAUDE.md is the single home for standing rules

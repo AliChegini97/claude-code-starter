@@ -5,15 +5,14 @@ description: "Take one Linear issue (or a spec path, or a plain description) to 
 
 # ship-issue
 
-A contract, not a procedure. It states what must be true before code, before a push and after
-the PR, where to stop for the user, and which agents to run. How you get there is your
-judgement. A repo's `CLAUDE.md` wins where it speaks, including when it names its own ship
-process; the global `CLAUDE.md` applies throughout.
+A contract, not a procedure. How you get there is your judgement. A repo's `CLAUDE.md` wins
+where it speaks, including when it names its own ship process; the global `CLAUDE.md` applies
+throughout.
 
-These rules bind the main session, and only the main session stops for the user. A sub-agent
-does only the task it was handed: it starts no agents, pushes nothing and writes nothing to
-Linear. When it meets something that needs the user's decision, it returns that to the main
-session instead of deciding.
+These rules bind the main session, and only the main session stops for the user. Every agent's
+prompt says: do only this task; start no agents, push nothing, write nothing to Linear; when a
+fact in the brief proves wrong or something needs the user's decision, finish what does not
+depend on it and return the question to the main session instead of deciding.
 
 **Does not apply** to docs-only and comment-only changes, to config changes that set no flag
 below, or to commits in the starter repos that hold this file: show the diff, ask, push.
@@ -22,8 +21,9 @@ below, or to commits in the starter repos that hold this file: show the diff, as
 
 - **Brief:** `.plans/<ISSUE-ID>.md` in the main checkout (the first path `git worktree list`
   prints; a short slug when there is no issue), at most 150 lines. Command output, findings,
-  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. A later
-  step needs only these files.
+  results and drafts go in files under `.plans/<ISSUE-ID>/` and are cited by path. Send suite
+  and command output straight to a file there and read only its tail or the failing lines,
+  never the whole output. A later step needs only these files.
 - **Gate key:** `.plans/<branch basename>.md` (the part after the last `/`) at the root of the
   worktree being pushed. While it exists, the ship-gate hook blocks a push until
   `.plans/<branch basename>.approved` sits beside it. As the first action on the branch, check
@@ -38,14 +38,13 @@ below, or to commits in the starter repos that hold this file: show the diff, as
 
 ## Size and risk (recommended by rule, decided by the user)
 
-Recommend a size and flags by these rules; the user decides them at the start stop.
-
 - **S:** at most 2 product files (tests and docs not counted) and no `contract` or `science`
   flag. A bug fix inside those limits is S.
 - **L:** a new pipeline process, module or on-disk format, or more than one session of work.
 - **M:** everything else, and anything in doubt.
 
-If the diff outgrows the agreed size, review it at the larger size and say so at the ship stop.
+If the diff grows past what the brief planned or gains a flag, review it at the size and flags
+the rules then give, and say so at the ship stop.
 
 Flags, independent of size: `gate` security, permission or fail-open logic; `contract` a new
 or changed on-disk format, schema or public interface; `science` a default that changes
@@ -61,22 +60,27 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
 2. Resolve the base branch, never assume it: the issue's stated target, else the repo's
    documented base, else `git symbolic-ref --short refs/remotes/origin/HEAD`. Fetch it fresh.
 
-**Start stop, every time.** Before any deeper work, ask in at most 15 lines and wait:
+**Start stop, every time.** Before any deeper work, ask in at most 15 lines per issue and wait:
 
-- **Size and flags:** what you recommend, the rule that led there, and the agents each
-  plausible size would run.
-- **Fact-check:** whether to check the issue's claims before building on them. If someone
-  else wrote the issue, say that it will be checked (the standing rule for inherited issues).
-  If the user wrote it, ask: give its age and whether the code it cites has changed since, and
-  recommend the check only when it has.
-- **Base branch**, and anything already open: derived criteria, or the issue and the repo's
-  docs disagreeing about the base.
+- **Size and flags:** your estimate from the issue as written, the rule behind it, and the
+  agents each plausible size would run (brief, code, review).
+- **Fact-check** of the issue's claims: if someone else wrote the issue, say that it will be
+  checked. If the user wrote it, ask: give its age and whether `git log` on the base shows
+  commits since then to the files it names (do not open them), and recommend the check only
+  when it does or the design rests on a diagnosis or a measured number.
+- **Base branch** (both answers where the issue and the repo's docs disagree), any criteria you
+  derived, and any open issue that blocks or overlaps this one (step 5).
 
-3. Fact-check, when it is on: check yourself, without an agent fan-out, every fact the design
-   rests on (line references, sizes, diagnoses, measured numbers) against today's code and
-   live state, and list the corrections with file:line. For a memory, runtime or I/O
-   diagnosis, name the measurement that would prove it wrong. When it is off and a claim
-   proves wrong during the work, stop and say so instead of building on it.
+Steps 3 and 6 are done by the main session for S. For M and L one agent does both, so the code
+it reads stays out of the main session: it returns the brief's path, each correction that
+changes scope, the decisions for the user, and any size or flag the start stop did not have.
+The main session then reads the brief, not the code.
+
+3. Fact-check, when it is on: check, without an agent fan-out, every fact the design
+   rests on (line references, sizes, diagnoses, measured numbers) against the fetched base's
+   code and live state, and list the corrections with file:line. For a memory, runtime or I/O
+   diagnosis, name the measurement that would prove it wrong. Checked or not, when a fact the
+   design rests on proves wrong later, stop and say so instead of building on it.
 4. Choose the branch: an existing branch or PR for this work is used as it is; else the repo's
    convention; else the name Linear gives the issue; else your prefix on the repo's other
    branches, then a slug.
@@ -91,14 +95,15 @@ results, or a numeric result; `scale` an I/O path, memory, runtime or executor c
    is compared against, pass bars (runtime, peak memory, output equality), rough cost, and who
    submits it. For `infra`, name the real dry run that replaces red/green, and for a migration
    the expand/contract steps and the rollback.
-7. Run the design review if the Agents table calls for one. Fix or rebut each finding; what
-   stays contested is a decision.
+7. If the brief shows a size or flag the start stop did not, ask and wait before another
+   agent runs. Then run the design review if the Agents table calls for one. Fix or rebut each
+   finding; what stays contested is a decision.
 
 **Plan stop.** Stop and wait again only when something is open: a decision (step 5, 6 or 7),
-a correction that changes scope, a scope cut or addition, a contested design finding, size L,
-or a reviewer the table does not list. Ask in prose, one recommended default per item, in at
-most 30 lines, and link the brief instead of pasting it. With nothing open, say what the
-brief settled in a few lines of chat and carry on.
+a correction that changes scope, a scope cut or addition, a contested design finding, the brief
+of an L issue, or a reviewer the table does not list. Ask in prose, one recommended default per
+item, in at most 30 lines, and link the brief instead of pasting it. With nothing open, say
+what the brief settled and any criteria derived since, in a few lines of chat, and carry on.
 
 Either way, then: create the branch off the fresh base unless it exists (in a new worktree
 unless the checkout is clean and on the base), settle the gate key, and move a Backlog or Todo
@@ -151,12 +156,12 @@ approved split-outs as siblings, searching first so none is filed twice; write t
 line.
 
 **Later pushes.** Rework after the first push (review comments, a fix after a scale run)
-needs no start stop and no new brief: the comment or the failed bar is the criterion. Before
-writing that code, settle the gate key again so the hook blocks this push too. It gets one
-correctness reviewer on the new commits and a ship stop for that delta; the yes writes the
-marker again. A second issue on an existing branch is a new issue: this whole contract, on
-that branch. Any other later push (tests, fixtures, docs, a clean rebase, the PR text): show
-it, ask, push.
+needs no start stop and no new brief: the comment or the failed bar is the criterion. First
+settle the gate key again so the hook blocks this push too. It gets one correctness reviewer on
+the new commits and a ship stop for that delta; the yes writes the marker again. A second issue
+on an existing branch is a new issue: this whole contract, on that branch, reviewed on its own
+commits. Any other later push (tests, fixtures, docs, a clean rebase, the PR text): show it,
+ask, push.
 
 ## After the PR
 
@@ -215,7 +220,7 @@ Left out on purpose. Do not add any of these on your own judgement:
 - Any superpowers skill other than test-driven-development and systematic-debugging.
 
 One issue, bundle or wave per session, because every stop re-reads the whole context. If this
-session already holds unrelated work, say so before starting and recommend a fresh one; the
+session already holds unrelated work, say so at the start stop and recommend a fresh one; the
 user decides.
 
 ## Variants
@@ -227,6 +232,6 @@ user decides.
 - **Several repos or bases:** one gate key per pushed worktree; one review round, given every
   worktree's diff; their ship stops are shown and answered together.
 - **Wave**, only when the user asks for several issues at once: issues whose files do not
-  overlap, each in its own worktree, with one agent for its brief and a fresh one for its
-  code. One start stop for the wave, all briefs, then one plan stop for the wave, then one
-  ship stop per PR. Heavy or shared-resource suites run one issue at a time.
+  overlap, each in its own worktree, with one agent for its fact-check and brief and a fresh
+  one for its code. One start stop for the wave, all briefs, then one plan stop for the wave,
+  then one ship stop per PR. Heavy or shared-resource suites run one issue at a time.

@@ -139,7 +139,7 @@ When the user says "add a note", "comment on ENG-NNNN", or wants to surface ephe
 - Use `mcp__claude_ai_Linear__save_comment(issueId, body=<note>)`.
 - **Never edit the description for this.** The description is the durable record; comments are the conversation.
 - Comments do not need to follow the template — write them as the user said them.
-- Show the comment text before posting unless it is the user's own words verbatim. Post a new comment; edit an existing one only when asked.
+- Show the comment text before posting unless it is the user's own words verbatim or a draft approved at a ship-issue ship stop. Post a new comment; edit an existing one only when asked.
 
 ## READ Flow
 

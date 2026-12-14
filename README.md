@@ -313,7 +313,7 @@ and one PR.
 
 - **A contract, not a procedure.** ship-issue states what must be true before
   code, before a push and after the PR. It rests on four checks (the issue's
-  facts, one design review on risky designs, one review of the final diff, a
+  facts where checked, one design review on risky designs, one review of the final diff, a
   run at real scale) and leaves out per-task reviews, second rounds,
   max-effort agents and multi-agent audits of the issue.
 - **One writer.** One session or one implementer agent writes; reviewers are
