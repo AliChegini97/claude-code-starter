@@ -1,0 +1,1 @@
+{"agentType":"general-purpose","description":"review-correctness: read the diff","isBuiltIn":true,"requestShape":"demo","spawnDepth":0,"workflowPhase":"demo"}

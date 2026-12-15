@@ -185,8 +185,11 @@ The disciplined Linear-issue → PR flow — design and Codex setup in
   contract: a **start stop** where you set the size and choose whether the
   issue's claims are checked against today's code, a brief, tests first, one
   review round by fresh agents (one to three, by size and risk), a named
-  scale run where the change needs one, and a **ship stop** before anything
-  is pushed (machine-enforced by `gate-guard.sh`). The **plan stop** waits
+  scale run where the change needs one, and a **ship stop** before the PR is
+  opened (machine-enforced by `gate-guard.sh`). Code and the run's records
+  (brief, decisions, each agent's result, what each agent cost) are pushed to
+  the work branch after each step by `scripts/record.sh`, so a run can be
+  picked up on another machine; the records are removed before the merge. The **plan stop** waits
   only when something is open (a decision, a scope change, a contested
   design finding, or size L). One journal line per shipped
   issue; a retro only after a wave or an anomaly. Also runs from a spec path
