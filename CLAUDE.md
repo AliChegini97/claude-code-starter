@@ -76,18 +76,23 @@ Standing conventions (a repo `CLAUDE.md` overrides these where it speaks):
   types, lint — loop to green), boundedly against critics: only the model
   review passes the invoked skill lists, never an extra round. Surviving
   disagreement comes to me at a stop.
-- **Stops are real:** in a ship-issue run nothing is pushed, opened or posted
-  until I approve. The start stop asks me the size and whether to fact-check
+- **Stops are real:** in a ship-issue run no PR is opened and nothing is
+  posted until I approve; the work branch, with the run's records, is pushed
+  after each step. The start stop asks me the size and whether to fact-check
   the issue; the plan stop waits only when something is open (ship-issue
   lists what). A stop is never a banner walked past in the same turn. Ask in
   prose with a recommended default; keep menus for narrow either/or forks.
-- **Fresh base:** branch off, and rebase onto, the freshly fetched base
-  branch: the issue's stated target, else the repo's documented base, else
-  origin's default branch. Never assume `main`.
+- **Fresh base:** branch off the freshly fetched base branch; a moved base is
+  merged into a branch that is already pushed (a ship-issue branch is, from
+  its first step) and rebased onto only before that. The base is the issue's
+  stated target, else the repo's documented base, else origin's default
+  branch. Never assume `main`.
 - **No AI attribution** in commits or PRs (no Co-Authored-By, no "Generated
   with" footers).
 - **Python:** use `uv` for dependency management.
-- **Scratch dirs:** `.plans/` and `.review/` are never committed.
+- **Scratch dirs:** `.plans/` and `.review/` are never committed. A
+  ship-issue run's records live in a folder on the work branch and are
+  removed before the merge.
 - **Superpowers interop:** inside ship-issue, only test-driven-development and
   systematic-debugging; an issue with acceptance criteria has had its design
   phase. Outside it: specs → `docs/specs/`, committed on the work branch;
