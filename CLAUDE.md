@@ -49,59 +49,71 @@ over explanations of the basics.
 <!-- dev-pipeline:start -->
 ## Dev pipeline (personal)
 
-Four personal skills implement my standard development flow — prefer them
-over ad-hoc approaches when they match:
+Personal skills implement my standard development flow — prefer them over
+ad-hoc approaches when they match:
 
 - **epic-planning** — goal/epic → one-PR-sized Linear issues, each with
   acceptance criteria and verification commands. Trigger: scoping, breaking
   down, or creating issues for an epic or feature area.
-- **execute-epic** — drives an epic's issues through ship-issue runs, with
-  Linear as the source of truth (next unblocked issue → ship-issue → record
-  disposition). Trigger: executing, running, or working through an epic's
-  issues end-to-end.
-- **ship-issue** — Linear issue → shipped PR. Two hard gates (plan, ship),
-  decorrelated reviews, mandatory retro. Trigger: starting / implementing /
-  working / shipping a Linear issue.
-- **cross-review** — decorrelated second-opinion review via local Codex CLI,
-  read-only, on a plan or a diff. Trigger: "cross-review", "second opinion",
-  "ask codex" — and invoked automatically by the other two.
+- **execute-epic** — picks an epic's next unblocked issue and hands it to
+  ship-issue, with Linear as the source of truth. Trigger: executing, running,
+  or working through an epic's issues end-to-end.
+- **ship-issue** — issue → reviewed PR under a short contract: start stop,
+  brief, tests first, one review round, ship stop. Trigger: starting /
+  implementing / working / shipping an issue, and before pushing more code to
+  a branch that already has a PR (review comments, rework, a follow-up fix).
+- **linear-issues** — create, update, comment on and close Linear issues in
+  the house style.
+- **cross-review** — second opinion from the local Codex CLI, read-only, on a
+  plan or a diff. Only when I ask ("cross-review", "second opinion", "ask
+  codex"); it needs Codex installed and is never invoked automatically.
 
 Standing conventions (a repo `CLAUDE.md` overrides these where it speaks):
 
 - **One writer:** Claude writes code; Codex reviews read-only and never
   writes. Never invoke Codex with write access.
 - **Verifiers vs. critics:** iterate unboundedly against verifiers (tests,
-  types, lint — loop to green), boundedly against critics (model reviews —
-  cross-review's caps: 1 discovery + 1 verification + 1 exchange per
-  contested finding). Surviving disagreement escalates to me at a gate.
-- **Gates are real stops:** plan gate and ship gate wait for my explicit
-  approval — never a banner walked past in the same turn.
-- **Fresh base:** branch off, and rebase onto, freshly-fetched `origin/main`.
+  types, lint — loop to green), boundedly against critics: only the model
+  review passes the invoked skill lists, never an extra round. Surviving
+  disagreement comes to me at a stop.
+- **Stops are real:** in a ship-issue run nothing is pushed, opened or posted
+  until I approve. The start stop asks me the size and whether to fact-check
+  the issue; the plan stop waits only when something is open (ship-issue
+  lists what). A stop is never a banner walked past in the same turn. Ask in
+  prose with a recommended default; keep menus for narrow either/or forks.
+- **Fresh base:** branch off, and rebase onto, the freshly fetched base
+  branch: the issue's stated target, else the repo's documented base, else
+  origin's default branch. Never assume `main`.
 - **No AI attribution** in commits or PRs (no Co-Authored-By, no "Generated
   with" footers).
 - **Python:** use `uv` for dependency management.
 - **Scratch dirs:** `.plans/` and `.review/` are never committed.
-- **Superpowers interop:** brainstorming, writing-plans, and
-  subagent-driven-development run as scoped subroutines of my skills, never as
-  the pipeline. Standing preferences: specs → `docs/specs/`, committed on the
-  work branch (never main); plans → `.plans/`, writing-plans *format* but never
-  committed. brainstorming stops after user spec review — never continue into
-  writing-plans uninvited. Never invoke finishing-a-development-branch —
-  ship-issue's SHIP GATE + ship phase own integration. Worktrees: yes to
-  isolation when offered, branch named per ship-issue's `<handle>/<issue-id>`
-  convention. Inside ship-issue, brainstorming fires only at Phase 2's
-  open-ended branch — an issue with acceptance criteria from epic-planning
-  already had its design phase; do not re-brainstorm it.
+- **Superpowers interop:** inside ship-issue, only test-driven-development and
+  systematic-debugging; an issue with acceptance criteria has had its design
+  phase. Outside it: specs → `docs/specs/`, committed on the work branch;
+  plans → `.plans/`, never committed; brainstorming stops after my spec
+  review. Worktrees: yes to isolation when offered.
 - **Debugging:** any bug or unexpected behavior → `superpowers:systematic-debugging`
-  first; root cause before any fix. Then linear-issues to file it, and
-  ship-issue (anchorless mode when there's no ticket) to fix it.
-- **Inherited issues:** before planning an issue someone else wrote, check
-  every factual claim its design depends on (line refs, sizes, diagnoses,
-  measured numbers) against today's code and live state. Record the
-  corrections in the plan and as a comment on the issue; never scope or
+  first; root cause before any fix. Then linear-issues to file it and
+  ship-issue to fix it. A bug met inside a ship-issue run is fixed there or
+  listed as a split-out.
+- **Inherited issues:** before planning an issue someone else wrote (in a
+  ship-issue run, when I say yes at the start stop), check, in the main
+  session or with one agent and never an agent fan-out, every factual claim
+  its design depends on (line refs, sizes, diagnoses, measured numbers)
+  against today's code and live state. Record the corrections in the brief
+  and, once I have seen the draft, as a comment on the issue; never scope or
   sequence work from the issue text alone.
+- **Linear text:** show me the draft before posting. Reply with a new comment;
+  edit an existing comment or the issue text only when I ask for that edit.
+- **Security guards and the parsers they rest on (ship-issue's `gate` flag):**
+  one of the listed reviewers runs real inputs over a shape grid, old
+  behaviour against new, instead of only reading the code; each case that
+  finds something becomes a test. Code-reading review has repeatedly missed
+  guard bypasses that this caught.
 - **Rule home:** this global CLAUDE.md is the single home for standing rules
-  promoted by ship-issue retros — skills reference it rather than restating it.
+  promoted by retros. A retro proposes adding or removing a rule as a diff; it
+  is applied only in a session opened in the config repo that holds this file.
 - **Infra:** never delete or provision infrastructure yourself — specify
   what's needed and ask me.
 <!-- dev-pipeline:end -->

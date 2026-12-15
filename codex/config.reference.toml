@@ -1,4 +1,4 @@
-# Reference Codex CLI config for the cross-review / ship-issue pipeline.
+# Reference Codex CLI config for the cross-review skill.
 #
 # This is a REFERENCE, not auto-installed: your real ~/.codex/config.toml also
 # holds machine-specific auth and per-project trust levels that shouldn't be
@@ -8,7 +8,7 @@
 #   2. Copy review.config.toml (this directory) to ~/.codex/review.config.toml.
 #   3. Run `codex login`.
 #
-# Why: the pipeline uses Codex as a decorrelated, adversarial, READ-ONLY second
+# Why: cross-review uses Codex as a decorrelated, adversarial, READ-ONLY second
 # reviewer (see the cross-review skill). Codex never writes — that's the
 # "one-writer" rule. gpt-5.5 at xhigh reasoning gives the strongest independent
 # review signal.
@@ -21,7 +21,7 @@
 model = "gpt-5.5"
 model_reasoning_effort = "xhigh"
 
-# The pipeline's read-only reviewer profile lives in ~/.codex/review.config.toml.
+# The read-only reviewer profile lives in ~/.codex/review.config.toml.
 # Invoke with:  codex exec --profile review ...
 # cross-review also passes `--sandbox read-only` explicitly, so it stays safe
 # even on a device where the profile isn't installed.
