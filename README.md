@@ -83,8 +83,7 @@ machine-absolute paths and no machine-taste keys — so the same tracked file
 works on every machine.
 
 Everything machine-specific lives in **`settings.local.json` next to it in this
-repo, gitignored**: the plugin-marketplace path (the location of this clone), the
-`~/.claude` access grant, and taste keys (model, theme, tui, outputStyle,
+repo, gitignored**: the `~/.claude` access grant and taste keys (model, theme, tui, outputStyle,
 ultracode, voice, push-notifications, …). `install.sh` seeds that file (deep-merge,
 never overwriting an existing value) and then writes the **real file**
 `~/.claude/settings.json` = deep-merge(`settings.json`, `settings.local.json`).
@@ -169,8 +168,8 @@ promoted by ship-issue retros.
 
 Skills are ambient knowledge — each ships a `SKILL.md` whose description Claude
 matches against your request. Say something that sounds like the trigger and
-the skill activates on its own; you can also name one explicitly ("use the viz
-skill"). Each entry below: what the skill does, then *phrases that trigger it*.
+the skill activates on its own; you can also name one explicitly ("use the
+handoff skill"). Each entry below: what the skill does, then *phrases that trigger it*.
 
 ### Dev pipeline
 
@@ -203,33 +202,6 @@ The disciplined Linear-issue → PR flow — design and Codex setup in
   checkpoints, or standalone.
   *"cross-review this diff"*, *"get a second opinion"*, *"ask codex"*
 
-### Engineering
-
-- **`ml-engineer`** — ML/AI systems end to end: training and fine-tuning
-  pipelines, LLMs (LoRA/QLoRA, RLHF/DPO, quantization, vLLM), agentic
-  workflows, RAG, evaluation/benchmarking, experiment tracking, model serving,
-  PyTorch/JAX/TensorFlow.
-  *"debug this training loop"*, *"add LoRA fine-tuning"*, *"build a RAG eval"*
-- **`software-dev`** — senior-engineer project mechanics: scaffolding new
-  projects, `uv`/conda environments, Dockerfiles, CI/CD pipelines, testing,
-  packaging and publishing, CLIs and APIs, pre-commit hooks, productionizing
-  prototype code.
-  *"set up CI for this repo"*, *"package this as a library"*
-- **`frontend-engineer`** — React/Next.js/TypeScript apps, dashboards and
-  admin panels, interactive data viz (D3, Plotly, Recharts, deck.gl,
-  Three.js), Python dashboards (Dash, Streamlit, Gradio), state management,
-  real-time UIs, Tailwind, Vitest/Playwright testing.
-  *"build an admin panel for this API"*, *"the websocket UI drops updates"*
-- **`ui-designer`** — how a UI should look and feel: layouts, component
-  libraries, visual hierarchy, color systems and theming, typography, design
-  tokens, dark/light mode, accessibility, wireframes, design critique.
-  *"critique this dashboard's layout"*, *"design tokens for our brand"*
-- **`viz`** — production-quality charts and figures: choosing the right chart
-  type, matplotlib/seaborn/plotly/Altair and R/ggplot2, multi-panel figures,
-  colorblind-safe palettes, ML-evaluation plots (ROC/PR, confusion matrix,
-  calibration).
-  *"make this figure publication-ready"*, *"which chart type for this data?"*
-
 ### Delivery
 
 - **`linear-issues`** — creates, updates, comments on, and closes Linear
@@ -242,63 +214,6 @@ The disciplined Linear-issue → PR flow — design and Codex setup in
   order, git state, decisions made, things to avoid, next concrete action) so
   a fresh session can pick up at full speed.
   *"/handoff"*, *"context is filling — let's start fresh"*
-
-### Security review
-
-`security-audit` is the orchestrator; the `tob-*` bundles are a
-Trail-of-Bits-style audit toolkit. The bundles are plugin-layout (nested
-`skills/`, `agents/`, `commands/`), so they install as **plugins** via the
-local marketplace, not as personal skills — see
-**Plugins on a new machine** under [File Structure](#file-structure).
-
-- **`security-audit`** — multi-phase audit orchestrator for whole codebases:
-  static analysis, supply-chain audit, insecure defaults, sharp edges, variant
-  and differential analysis — ending in a severity-ranked markdown report.
-  *"run a security audit"*, *"check this project for vulnerabilities"*
-- **`tob-static-analysis`** *(plugin)* — Semgrep scans with parallel
-  per-language workers, CodeQL interprocedural data-flow and taint tracking,
-  and SARIF parsing/dedup for either.
-  *"run semgrep"*, *"scan with codeql"*, *"parse these scan results"*
-- **`tob-audit-context`** *(plugin)* — ultra-granular, line-by-line context
-  building before bug hunting (includes a per-function analyzer agent), so
-  findings rest on real architectural understanding.
-  *"build audit context for this codebase"*
-- **`tob-differential-review`** *(plugin)* — security-focused review of a
-  specific change (PR, commit, diff): blast radius, git-history context, test
-  coverage, security-regression detection.
-  *"security-review this PR"*, *"/diff-review"*
-- **`tob-variant-analysis`** *(plugin)* — after one bug is found, hunts its
-  siblings across the codebase with pattern-based analysis and generated
-  CodeQL/Semgrep queries.
-  *"find variants of this vulnerability"*
-- **`tob-supply-chain`** *(plugin)* — flags dependencies at heightened risk of
-  exploitation or takeover; scopes supply-chain attack surface.
-  *"audit our dependencies"*
-- **`tob-insecure-defaults`** *(plugin)* — detects fail-open defaults that let
-  an app run insecurely in production: hardcoded secrets, weak auth,
-  permissive security config.
-  *"check for insecure defaults"*
-- **`tob-sharp-edges`** *(plugin)* — identifies error-prone APIs, dangerous
-  configurations, and footgun designs; evaluates code against
-  secure-by-default principles.
-  *"where are the footguns in this API?"*
-
-### Authoring & platform
-
-- **`skill-creator`** — create, improve, and eval-test skills; ships
-  eval-runner, grader, benchmark, viewer, and description-optimizer scripts.
-  *"create a skill for X"*, *"optimize this skill's description"*
-- **`mcp-builder`** — build high-quality MCP servers in Python (FastMCP) or
-  TypeScript (MCP SDK), with tool-design best practices, transport guidance,
-  and a runnable eval harness.
-  *"expose this API as MCP tools"*
-- **`claude-api`** — build apps on the Claude API, Anthropic SDKs, or Agent
-  SDK (not for other AI SDKs or general ML work).
-  *"add tool use to this anthropic client"*
-- **`pdf`** — anything PDF: extract text/tables/images, merge, split, rotate,
-  watermark, fill forms, encrypt/decrypt, OCR scanned documents, create new
-  PDFs.
-  *"fill this PDF form"*, *"merge these reports into one PDF"*
 
 ## The Dev Pipeline
 
@@ -364,31 +279,17 @@ claude-code-starter/
 ├── settings.local.json     # per-machine paths + taste keys (gitignored; created by install.sh)
 ├── CLAUDE.md               # global session context + pipeline conventions
 │                           # (hook scripts: ~/phd/agent-hooks — registered in settings.json)
-├── .claude-plugin/
-│   └── marketplace.json    # local marketplace serving the tob-* plugins
+├── skills.disabled         # skills kept in the repo but not linked by install.sh
 ├── codex/
 │   └── config.reference.toml   # recommended Codex CLI setup for the pipeline
 └── skills/                 # ambient knowledge (auto-invoked)
     ├── epic-planning/ execute-epic/ ship-issue/ cross-review/
-    ├── ml-engineer/ software-dev/ frontend-engineer/ ui-designer/ viz/
-    ├── linear-issues/ handoff/
-    ├── security-audit/ tob-*/          # tob-* install as plugins, not skills
-    └── skill-creator/ mcp-builder/ claude-api/ pdf/
+    └── linear-issues/ handoff/
 ```
 
-**Plugins on a new machine:** `install.sh` covers skills, settings, the
-hook-registration check, **and the marketplace registration** — it writes this clone's path into
-`settings.local.json` (merged into `~/.claude/settings.json`), so there's no
-`claude plugin marketplace add` step and nothing is machine-absolute in the
-tracked config. The tob-* security
-plugins still need a one-time install:
-
-```bash
-for p in audit-context differential-review insecure-defaults sharp-edges \
-         static-analysis supply-chain variant-analysis; do
-  claude plugin install "$p@claude-code-config"
-done
-```
+**Plugins:** this repo ships no plugins of its own. `settings.json` enables
+`superpowers`, `pr-review-toolkit` and `pyright-lsp` from the official
+marketplace (`claude-plugins-official`).
 
 ## Customization
 
