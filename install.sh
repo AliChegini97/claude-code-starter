@@ -13,6 +13,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DIR="$HOME/.claude"
 BACKUP_DIR="$CLAUDE_DIR/backups/$(date +%Y%m%d_%H%M%S)"
 
+# Plugins this config relies on. They are installed with the plugin command
+# after the settings file is written (see "Plugins" below); that command adds
+# each plugin's enabledPlugins entry itself, so settings.json lists none.
+PLUGINS=(
+    "superpowers@claude-plugins-official"
+    "pr-review-toolkit@claude-plugins-official"
+    "pyright-lsp@claude-plugins-official"
+)
+
 echo "╔══════════════════════════════════════════════╗"
 echo "║   Claude Code Config Installer               ║"
 echo "╚══════════════════════════════════════════════╝"
@@ -117,30 +126,35 @@ if compgen -G "$SCRIPT_DIR/agents/*.md" > /dev/null; then
 fi
 
 # --- Per-machine settings + the merged ~/.claude/settings.json ----------------
-# settings.json (tracked) is the portable contract: permissions, hooks, plugins,
-# env, attribution. Anything machine-specific lives in settings.local.json NEXT
-# TO IT in this repo — gitignored, never committed:
+# settings.json (tracked) is the portable contract: permissions, hooks, env,
+# attribution. It sets no model, effort level, output style or plugin list.
+# Anything machine-specific lives in settings.local.json NEXT TO IT in this
+# repo — gitignored, never committed:
 #   • machine-absolute paths (settings files do NOT expand $HOME/~ — env-var
 #     expansion is unsupported, anthropics/claude-code#4276):
 #       - the home-dir access grant — this machine's ~/.claude ($CLAUDE_DIR)
 #     (This repo no longer ships a plugin marketplace; the registration that
 #     earlier installs wrote, extraKnownMarketplaces.claude-code-config, is
 #     removed from settings.local.json below.)
-#   • machine taste — model, theme, tui, outputStyle, ultracode, voiceEnabled,
-#     agentPushNotifEnabled, switchModelsOnFlag, remoteControlAtStartup, … —
-#     seeded with defaults ONLY where the key is absent; an existing local
-#     value always wins.
+#   • machine taste — theme, tui, voiceEnabled, agentPushNotifEnabled — seeded
+#     with defaults ONLY where the key is absent; an existing local value
+#     always wins. A key you put there yourself is written on every install.
 # Claude Code reads exactly five settings levels: managed, --settings,
 # <project>/.claude/settings.local.json, <project>/.claude/settings.json, and
 # ~/.claude/settings.json. A user-level ~/.claude/settings.local.json is NOT one
 # of them (earlier versions of this installer wrote taste keys there, and they
-# never took effect). So ~/.claude/settings.json is a REAL FILE, regenerated on
-# every install as deepmerge(settings.json, settings.local.json): objects merge
-# recursively, ARRAYS UNION (concat + unique), and local scalars win. Edit the
-# two source files and re-run install.sh; do not hand-edit ~/.claude/settings.json
-# (it is overwritten) — note that `/config` changes also land there and are
-# lost on the next install unless you copy them into settings.local.json.
-# Idempotent on re-run.
+# never took effect). So ~/.claude/settings.json is a REAL FILE, rewritten on
+# every install in two steps:
+#   1. repo side = deepmerge(settings.json, settings.local.json): objects merge
+#      recursively, ARRAYS UNION (concat + unique), and local scalars win.
+#   2. The file already at ~/.claude/settings.json is then folded in: every key
+#      it holds that the repo side does not set is KEPT (model, effortLevel,
+#      modelSettings, enabledPlugins, an env var set on this machine, anything
+#      /config wrote). Where both set a key the repo side wins. Lists (the
+#      permission rules) and the whole hooks block come from the repo side
+#      only, so a rule or hook removed from this repo is removed on install.
+# A key this repo used to set and no longer does therefore stays in the live
+# file until you delete it there. Idempotent on re-run.
 echo "🔧 Writing per-machine settings.local.json (in this repo, gitignored)..."
 LOCAL_SETTINGS="$SCRIPT_DIR/settings.local.json"
 LEGACY_LOCAL="$CLAUDE_DIR/settings.local.json"
@@ -173,7 +187,6 @@ write_local_settings() {
                   del(.extraKnownMarketplaces["claude-code-config"])
                   | if .extraKnownMarketplaces == {} then del(.extraKnownMarketplaces) else . end
               else . end
-            | seed("model"; "opus[1m]")
             | seed("theme"; "dark")
             | seed("tui"; "fullscreen")
             | seed("voiceEnabled"; true)
@@ -221,7 +234,6 @@ if isinstance(markets, dict):
     if not markets:
         del data["extraKnownMarketplaces"]
 taste = {
-    "model": "opus[1m]",
     "theme": "dark",
     "tui": "fullscreen",
     "voiceEnabled": True,
@@ -238,11 +250,23 @@ PY
     echo "  ⚠ Neither jq nor python3 found — skipping settings.local.json." >&2
     return 1
 }
-# Merge tracked + local into the real ~/.claude/settings.json.
+# Merge tracked + local, fold in the keys only the live file holds, and write
+# the real ~/.claude/settings.json.
 write_merged_settings() {
-    local tmp
+    local tmp live
     tmp="$(mktemp)"
+    live="$(mktemp)"
+    # The live file counts only when it is a real file (a symlink is the tracked
+    # file itself, from an older install or the fallback below).
+    echo '{}' > "$live"
+    if [ -f "$MERGED_SETTINGS" ] && [ ! -L "$MERGED_SETTINGS" ]; then
+        cat "$MERGED_SETTINGS" > "$live"
+    fi
     if command -v jq > /dev/null 2>&1; then
+        if ! jq -e 'type == "object"' "$live" > /dev/null 2>&1; then
+            echo "  ⚠ $MERGED_SETTINGS is not a JSON object — nothing is kept from it (a backup is made)." >&2
+            echo '{}' > "$live"
+        fi
         jq -s '
             def deepmerge(x; y):
                 if (x | type) == "object" and (y | type) == "object" then
@@ -250,15 +274,33 @@ write_merged_settings() {
                 elif (x | type) == "array" and (y | type) == "array" then
                     (x + y) | unique
                 else y end;
-            .[0] as $a | .[1] as $b | deepmerge($a; $b)
-        ' "$SCRIPT_DIR/settings.json" "$LOCAL_SETTINGS" > "$tmp" 2> /dev/null || { rm -f "$tmp"; return 1; }
+            # Keep what only the live file holds: objects are walked key by key,
+            # anything else (a list, a scalar) is taken from the repo side.
+            def keep(old; new):
+                if (old | type) == "object" and (new | type) == "object" then
+                    reduce (old | keys_unsorted[]) as $k (new;
+                        if has($k) then .[$k] = keep(old[$k]; new[$k]) else .[$k] = old[$k] end)
+                else new end;
+            .[0] as $a | .[1] as $b | .[2] as $old
+            | deepmerge($a; $b) as $new
+            | keep($old; $new)
+            | if ($new | has("hooks")) then .hooks = $new.hooks else . end
+        ' "$SCRIPT_DIR/settings.json" "$LOCAL_SETTINGS" "$live" > "$tmp" 2> /dev/null || { rm -f "$tmp" "$live"; return 1; }
     elif command -v python3 > /dev/null 2>&1; then
-        TRACKED="$SCRIPT_DIR/settings.json" LOCAL="$LOCAL_SETTINGS" OUT="$tmp" python3 - <<'PY' || { rm -f "$tmp"; exit 1; }
-import json, os
+        TRACKED="$SCRIPT_DIR/settings.json" LOCAL="$LOCAL_SETTINGS" LIVE="$live" LIVE_NAME="$MERGED_SETTINGS" OUT="$tmp" python3 - <<'PY' || { rm -f "$tmp" "$live"; return 1; }
+import json, os, sys
 with open(os.environ["TRACKED"]) as f:
     data = json.load(f)
 with open(os.environ["LOCAL"]) as f:
     local = json.load(f)
+try:
+    with open(os.environ["LIVE"]) as f:
+        old = json.load(f)
+    if not isinstance(old, dict):
+        raise ValueError("not an object")
+except ValueError:
+    print(f"  ⚠ {os.environ['LIVE_NAME']} is not a JSON object — nothing is kept from it (a backup is made).", file=sys.stderr)
+    old = {}
 def deep_merge(a, b):
     for k, v in b.items():
         if isinstance(v, dict) and isinstance(a.get(k), dict):
@@ -270,16 +312,29 @@ def deep_merge(a, b):
         else:
             a[k] = v
     return a
-deep_merge(data, local)
+def keep(old, new):
+    # Keep what only the live file holds: objects are walked key by key,
+    # anything else (a list, a scalar) is taken from the repo side.
+    if isinstance(old, dict) and isinstance(new, dict):
+        out = dict(new)
+        for k, v in old.items():
+            out[k] = keep(v, new[k]) if k in new else v
+        return out
+    return new
+new = deep_merge(data, local)
+merged = keep(old, new)
+if "hooks" in new:
+    merged["hooks"] = new["hooks"]
 with open(os.environ["OUT"], "w") as f:
-    json.dump(data, f, indent=2)
+    json.dump(merged, f, indent=2)
     f.write("\n")
 PY
     else
-        rm -f "$tmp"; return 1
+        rm -f "$tmp" "$live"; return 1
     fi
+    rm -f "$live"
     # Replace whatever is at ~/.claude/settings.json: a symlink from older
-    # installs is dropped; a hand-made real file is backed up first.
+    # installs is dropped; a real file is backed up first.
     if [ -L "$MERGED_SETTINGS" ]; then
         rm -f "$MERGED_SETTINGS"
     else
@@ -290,7 +345,7 @@ PY
 }
 if write_local_settings; then
     echo "  ✓ Wrote: $LOCAL_SETTINGS (home-dir access + taste-key seeds)"
-    echo "📋 Writing merged ~/.claude/settings.json (tracked settings.json + settings.local.json)..."
+    echo "📋 Writing ~/.claude/settings.json (tracked settings.json + settings.local.json; keys set only on this machine are kept)..."
     if write_merged_settings; then
         echo "  ✓ Wrote: $MERGED_SETTINGS"
     else
@@ -302,9 +357,52 @@ else
     link_file "$SCRIPT_DIR/settings.json" "$MERGED_SETTINGS"
 fi
 
+# --- Plugins -------------------------------------------------------------------
+# Runs after the settings file is written, on every install: the plugin command
+# downloads the plugin when needed and writes its enabledPlugins entry into
+# ~/.claude/settings.json. A failed install is reported and writes no entry; an
+# entry that was already in the live file is kept by the merge above, so a
+# plugin installed earlier stays on when a re-run has no network.
+PLUGINS_OK=""
+PLUGINS_FAILED=""
+PLUGINS_SKIPPED=""
+install_plugins() {
+    local p out
+    if [ -L "$MERGED_SETTINGS" ]; then
+        # The plugin command would write its entries into the tracked file.
+        PLUGINS_SKIPPED="~/.claude/settings.json is a link to the tracked settings.json"
+    elif ! command -v claude > /dev/null 2>&1; then
+        PLUGINS_SKIPPED="the claude command is not on PATH"
+    fi
+    if [ -n "$PLUGINS_SKIPPED" ]; then
+        echo "  ⚠ Skipped — $PLUGINS_SKIPPED. Fix that and re-run ./install.sh." >&2
+        return 0
+    fi
+    for p in "${PLUGINS[@]}"; do
+        if out="$(claude plugin install "$p" 2>&1 < /dev/null)"; then
+            echo "  ✓ Installed and enabled: $p"
+            PLUGINS_OK="$PLUGINS_OK $p"
+        else
+            if grep -Fq "\"$p\": true" "$MERGED_SETTINGS" 2> /dev/null; then
+                echo "  ⚠ FAILED: $p — still enabled from an earlier install, not refreshed" >&2
+            else
+                echo "  ⚠ FAILED: $p — NOT enabled" >&2
+            fi
+            printf '%s\n' "$out" | tail -n 3 | sed 's/^/      /' >&2
+            PLUGINS_FAILED="$PLUGINS_FAILED $p"
+        fi
+    done
+}
+echo "🔌 Installing plugins (claude plugin install)..."
+install_plugins
+
 echo ""
 echo "════════════════════════════════════════════════"
-echo "✅ Installation complete!"
+if [ -n "$PLUGINS_FAILED$PLUGINS_SKIPPED" ]; then
+    echo "⚠ Installation finished, but not every plugin was installed (see Plugins below)."
+else
+    echo "✅ Installation complete!"
+fi
 echo ""
 echo "Installed:"
 echo "  • ~/.claude/settings.json"
@@ -316,6 +414,17 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     is_disabled "$(basename "$skill_dir")" && continue
     echo "  • $(basename "$skill_dir")"
 done
+echo ""
+echo "  Plugins:"
+for p in $PLUGINS_OK; do
+    echo "  • $p"
+done
+for p in $PLUGINS_FAILED; do
+    echo "  ⚠ $p — install FAILED (see above); re-run ./install.sh"
+done
+if [ -n "$PLUGINS_SKIPPED" ]; then
+    echo "  ⚠ none installed — $PLUGINS_SKIPPED"
+fi
 echo ""
 echo "Skills activate automatically when Claude detects a relevant task."
 echo "Quick reference:"

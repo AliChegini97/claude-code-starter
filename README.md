@@ -36,7 +36,7 @@ customize on a new machine is the "About the User" block in
 ```bash
 git clone git@github.com:AliChegini97/claude-code-starter.git ~/phd/claude-code-starter
 cd ~/phd/claude-code-starter
-./install.sh                  # links CLAUDE.md + skills into ~/.claude/, writes the merged settings.json
+./install.sh                  # links CLAUDE.md + skills into ~/.claude/, writes settings.json, installs the plugins
 ~/phd/agent-hooks/install.sh  # links the hook scripts that settings.json registers
 claude                        # launch — everything is loaded
 ```
@@ -66,26 +66,36 @@ substitutes for it. The rest of the pipeline does not depend on it.
 
 ## What's Included
 
-### `settings.json` — permissions, hooks, plugins
+### `settings.json` — permissions, hooks
 Full tool permissions (Bash/Read/Write/Edit/Glob/Grep/WebFetch/WebSearch/Task)
 with a **deny list guarding the credential surface** — `Read(...)` rules for
 the `agent-hooks` secret-path list (`.env*`, `~/.ssh`, `~/.aws`, `~/.config/gh*`,
 `~/.kube`, the token files), an `Edit(...)` mirror for the same stores plus
 `~/.gitconfig` and its per-tree fragments, and `Bash(sudo:*)`; regenerate from
-`agent-hooks/docs/secret-paths-claude.md` — the MCP allow-list this config relies on (Linear and Google
-Drive reads promptless; Drive writes and Linear project/milestone writes
-prompt-on-use so skill-level approval gates hold), `xhigh` effort, and the
-SessionStart/guardrail hooks below, and `attribution` set to empty strings so
-Claude never adds Co-Authored-By / "Generated with" footers (the
-`attribution-veto` hook is the backstop). It is **fully portable** — no
-machine-absolute paths and no machine-taste keys — so the same tracked file
-works on every machine.
+`agent-hooks/docs/secret-paths-claude.md` — the SessionStart/guardrail hooks
+below, and `attribution` set to empty strings so Claude never adds
+Co-Authored-By / "Generated with" footers (the `attribution-veto` hook is the
+backstop). It is **fully portable** — no machine-absolute paths and no
+machine-taste keys — so the same tracked file works on every machine.
+
+It deliberately sets **no model, effort level, output style or plugin list**,
+and **no MCP tool permissions**: a connector's tool names carry a prefix that
+differs per machine and per app (`mcp__<id>__…`), so a rule written here matches
+nothing elsewhere. Approve connector tools where you use them, or put the rules
+for one machine in `settings.local.json`.
 
 Everything machine-specific lives in **`settings.local.json` next to it in this
-repo, gitignored**: the `~/.claude` access grant and taste keys (model, theme, tui, outputStyle,
-ultracode, voice, push-notifications, …). `install.sh` seeds that file (deep-merge,
-never overwriting an existing value) and then writes the **real file**
-`~/.claude/settings.json` = deep-merge(`settings.json`, `settings.local.json`).
+repo, gitignored**: the `~/.claude` access grant and four seeded taste keys
+(theme, tui, voice, push-notifications). `install.sh` seeds that file (deep-merge,
+never overwriting an existing value) and then rewrites the **real file**
+`~/.claude/settings.json` from deep-merge(`settings.json`, `settings.local.json`)
+plus **every key the existing `~/.claude/settings.json` holds that those two do
+not set**. So the model, effort level, `modelSettings`, `enabledPlugins`, an
+env var set on that machine, and anything `/config` wrote survive a re-install.
+Where both sides set a key, the repo side wins; lists (the permission rules) and
+the whole `hooks` block come from the repo side only, so a rule or hook removed
+here is removed on install. A key this repo once set and no longer does stays
+in the live file until you delete it there.
 Claude Code reads exactly five settings levels — managed, `--settings`,
 `<project>/.claude/settings.local.json`, `<project>/.claude/settings.json`, and
 `~/.claude/settings.json` — so a user-level `~/.claude/settings.local.json` is
@@ -93,9 +103,21 @@ Claude Code reads exactly five settings levels — managed, `--settings`,
 migrates that file once). Paths go in the local file because settings files do
 not expand `$HOME`/`~`
 ([anthropics/claude-code#4276](https://github.com/anthropics/claude-code/issues/4276)).
-To change a machine-local value, edit `settings.local.json` and re-run
-`./install.sh`; do not hand-edit `~/.claude/settings.json` — it is regenerated
-(and `/config` changes land there, so copy them into `settings.local.json`).
+To pin a value on one machine against `/config` changes, put it in
+`settings.local.json` and re-run `./install.sh`: a key in that file is written
+on every install. Leave a key out of it to let the live value stand.
+
+### Plugins — installed by command, not listed in settings
+`install.sh` holds the list (`PLUGINS=` near the top: `superpowers`,
+`pr-review-toolkit`, `pyright-lsp`, all from `claude-plugins-official`). After
+it has written the settings file it runs `claude plugin install <name>` for
+each one; that command downloads the plugin if needed and writes its own
+`enabledPlugins` entry. The installer prints one line per plugin, installed or
+FAILED. A failed install writes no entry; a plugin that was already enabled
+keeps its entry, so it stays on when a re-run has no network (`superpowers` is
+fetched from its own git repository even on a repeat install). The step needs
+the `claude` command on `PATH`, and it is skipped, with a warning, when the
+installer had to fall back to linking the tracked `settings.json`.
 
 ### Hooks — registered here, implemented in `agent-hooks` (no scripts in this repo)
 `settings.json` registers ten hook scripts by file name under `~/.claude/hooks/`.
@@ -283,9 +305,9 @@ real file (see `settings.json` above). Hook scripts are linked into
 
 ```
 claude-code-starter/
-├── install.sh              # symlinks skills/CLAUDE.md; merges settings into ~/.claude/settings.json; checks registered hooks exist
+├── install.sh              # symlinks skills/CLAUDE.md; writes ~/.claude/settings.json; installs plugins; checks registered hooks exist
 ├── uninstall.sh            # removes the symlinks (hook links: agent-hooks/uninstall.sh)
-├── settings.json           # permissions, hooks, plugins, attribution (portable; no abs paths)
+├── settings.json           # permissions, hooks, env, attribution (portable; no abs paths)
 ├── settings.local.json     # per-machine paths + taste keys (gitignored; created by install.sh)
 ├── CLAUDE.md               # global session context + pipeline conventions
 │                           # (hook scripts: ~/phd/agent-hooks — registered in settings.json)
@@ -297,9 +319,9 @@ claude-code-starter/
     └── linear-issues/ handoff/
 ```
 
-**Plugins:** this repo ships no plugins of its own. `settings.json` enables
+**Plugins:** this repo ships no plugins of its own. `install.sh` installs
 `superpowers`, `pr-review-toolkit` and `pyright-lsp` from the official
-marketplace (`claude-plugins-official`).
+marketplace (`claude-plugins-official`) — see [Plugins](#plugins--installed-by-command-not-listed-in-settings).
 
 ## Customization
 
