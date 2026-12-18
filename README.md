@@ -90,36 +90,44 @@ the installer keeps those rules.
 ### How the settings file is built
 `install.sh` builds one complete file on every run:
 
-1. Start from `settings.local.json` in this repo (gitignored): the complete
-   file the last install wrote. Absent on a first install.
-2. Merge the machine's `~/.claude/settings.json` over it. The machine wins, so
-   whatever changed there since the last install (model, effort level, plugins,
-   anything `/config` wrote) is what is used.
-3. Add the `~/.claude` access grant, and `theme`, `tui`, voice and push
+1. Start from the machine's own `~/.claude/settings.json`: whatever is there
+   now (model, effort level, plugins, anything `/config` wrote).
+2. Add the `~/.claude` access grant, and `theme`, `tui`, voice and push
    notifications as defaults, only where the key is absent.
-4. Merge `settings.template.json` over that. The template wins on a key both
+3. Merge `settings.template.json` over that. The template wins on a key both
    set.
-5. Save the result as `settings.local.json` and copy it over
-   `~/.claude/settings.json` (the old one is backed up first).
+4. Back up the old file, write the result over it, and keep a copy as
+   `settings.local.json` in this repo (gitignored).
 
 Merging is **additive**: objects merge key by key and lists are joined without
 duplicates. **Nothing a machine already has is removed.** A permission rule or
 hook dropped from the template stays on a machine that has it until it is
 deleted there by hand, in `~/.claude/settings.json`. Hooks are joined per
-event; a machine hook whose command the template registers for the same event
-gives way to the template's entry, so no script is registered twice.
+event; a machine hook gives way only when the template registers the same
+command with the same matcher for that event, so that pair is never registered
+twice.
 
-`settings.local.json` is an output, not a place to set values: the machine's
-file wins over it on the next run. Change a machine's setting in the app or in
-`~/.claude/settings.json`. The copy matters when the machine's file is lost or
-broken; the installer then rebuilds from the copy and the template.
+**The copy, `settings.local.json`.** It is an output, not a place to set
+values, and it is read in one case only: when `~/.claude/settings.json` is
+missing or is not valid JSON, the installer starts from the copy instead, so a
+lost or broken settings file is rebuilt as it was after the last install.
+
+**When the build fails** (the template does not parse, or neither `jq` nor
+`python3` is installed), a machine that has a settings file keeps it exactly
+as it was, and the installer stops with the error. Only a machine with no
+settings file gets a link to the template, so that the permissions and hooks
+still apply.
+
+**A linked settings file.** If `~/.claude/settings.json` is a link to your own
+file (in a dotfiles repo, say), the installer reads and writes that file
+through the link and leaves the link in place.
 
 Claude Code reads exactly five settings levels — managed, `--settings`,
 `<project>/.claude/settings.local.json`, `<project>/.claude/settings.json`, and
-`~/.claude/settings.json` — so a user-level `~/.claude/settings.local.json` is
-**not** read (earlier versions of this installer wrote there; the installer
-migrates that file once). The access grant is written as a literal path because
-settings files do not expand `$HOME`/`~`
+`~/.claude/settings.json`. The installer never reads
+`~/.claude/settings.local.json`: that path is the project-local file of
+sessions started in the home folder. The access grant is written as a literal
+path because settings files do not expand `$HOME`/`~`
 ([anthropics/claude-code#4276](https://github.com/anthropics/claude-code/issues/4276)).
 
 ### Changing your settings after installing
@@ -129,6 +137,10 @@ Claude Code itself (`/config`, `/model`, `/plugin`) or by editing
 
 - **A plugin you add or enable** stays enabled, and the installer updates it
   along with the others.
+- **A plugin you turn off** stays off, including one of the three this repo
+  installs.
+- **Anything you delete** from `~/.claude/settings.json` stays deleted, unless
+  the template sets it.
 - **A permission rule, hook or env var you add** stays.
 - **Model, effort level, theme and the like** stay as you last set them.
 
@@ -151,17 +163,19 @@ it has written the settings file it runs `claude plugin install <name>` for
 each one; that command downloads the plugin if needed and writes its own
 `enabledPlugins` entry. The installer prints one line per plugin, installed or
 FAILED. A failed install writes no entry; a plugin that was already enabled
-keeps its entry, so it stays on when a re-run has no network (`superpowers` is
-fetched from its own git repository even on a repeat install). The step needs
-the `claude` command on `PATH`, and it is skipped, with a warning, when the
-installer had to fall back to linking the tracked `settings.template.json`.
+keeps its entry, so it stays on when a re-run has no network. A plugin you
+turned off (`claude plugin disable <name>`) is left off and reported as such.
+The step needs the `claude` command on `PATH`, and it is skipped, with a
+warning, when the installer had to link the tracked `settings.template.json`.
 
 **Updates.** `claude plugin install` leaves an installed plugin at its old
 version, so the installer then refreshes the marketplace catalogs and runs
 `claude plugin update <name>` for **every plugin enabled on the machine** — the
 three above and any you added yourself. It prints one line per plugin (updated,
-already at the latest version, or FAILED). To update plugins at any time, re-run
-`./install.sh`; an updated plugin takes effect after Claude Code restarts.
+already at the latest version, or FAILED). A plugin that is enabled in the
+settings but not installed on the machine is installed at this point. To update
+plugins at any time, re-run `./install.sh`; an updated plugin takes effect
+after Claude Code restarts.
 
 ### Hooks — registered here, implemented in `agent-hooks` (no scripts in this repo)
 `settings.template.json` registers ten hook scripts by file name under `~/.claude/hooks/`.
