@@ -36,7 +36,7 @@ customize on a new machine is the "About the User" block in
 ```bash
 git clone git@github.com:AliChegini97/claude-code-starter.git ~/phd/claude-code-starter
 cd ~/phd/claude-code-starter
-./install.sh                  # links CLAUDE.md + skills into ~/.claude/, writes ~/.claude/settings.json, installs the plugins
+./install.sh                  # links CLAUDE.md + skills into ~/.claude/, writes ~/.claude/settings.json, installs and updates the plugins
 ~/phd/agent-hooks/install.sh  # links the hook scripts that settings.template.json registers
 claude                        # launch — everything is loaded
 ```
@@ -122,6 +122,28 @@ migrates that file once). The access grant is written as a literal path because
 settings files do not expand `$HOME`/`~`
 ([anthropics/claude-code#4276](https://github.com/anthropics/claude-code/issues/4276)).
 
+### Changing your settings after installing
+Your own changes are kept. Change a setting the way you normally would — in
+Claude Code itself (`/config`, `/model`, `/plugin`) or by editing
+`~/.claude/settings.json` — and the next `./install.sh` keeps it:
+
+- **A plugin you add or enable** stays enabled, and the installer updates it
+  along with the others.
+- **A permission rule, hook or env var you add** stays.
+- **Model, effort level, theme and the like** stay as you last set them.
+
+Two things to know:
+
+- **A key the template sets is reset to the template's value** on every install
+  (for example the three env vars and `attribution`). To change one of those,
+  change `settings.template.json`.
+- **The installer never removes anything.** To drop a rule, hook or plugin from
+  a machine, remove it there (in the app or in `~/.claude/settings.json`). If
+  the template still has it, remove it from the template too, or the next
+  install adds it back.
+
+Do not edit `settings.local.json`; it is rewritten on every install.
+
 ### Plugins — installed by command, not listed in settings
 `install.sh` holds the list (`PLUGINS=` near the top: `superpowers`,
 `pr-review-toolkit`, `pyright-lsp`, all from `claude-plugins-official`). After
@@ -133,6 +155,13 @@ keeps its entry, so it stays on when a re-run has no network (`superpowers` is
 fetched from its own git repository even on a repeat install). The step needs
 the `claude` command on `PATH`, and it is skipped, with a warning, when the
 installer had to fall back to linking the tracked `settings.template.json`.
+
+**Updates.** `claude plugin install` leaves an installed plugin at its old
+version, so the installer then refreshes the marketplace catalogs and runs
+`claude plugin update <name>` for **every plugin enabled on the machine** — the
+three above and any you added yourself. It prints one line per plugin (updated,
+already at the latest version, or FAILED). To update plugins at any time, re-run
+`./install.sh`; an updated plugin takes effect after Claude Code restarts.
 
 ### Hooks — registered here, implemented in `agent-hooks` (no scripts in this repo)
 `settings.template.json` registers ten hook scripts by file name under `~/.claude/hooks/`.
@@ -320,7 +349,7 @@ real file (see `settings.template.json` above). Hook scripts are linked into
 
 ```
 claude-code-starter/
-├── install.sh              # symlinks skills/CLAUDE.md; writes ~/.claude/settings.json; installs plugins; checks registered hooks exist
+├── install.sh              # symlinks skills/CLAUDE.md; writes ~/.claude/settings.json; installs and updates plugins; checks registered hooks exist
 ├── uninstall.sh            # removes the symlinks (hook links: agent-hooks/uninstall.sh)
 ├── settings.template.json  # permissions, hooks, env, attribution (portable; no abs paths)
 ├── settings.local.json     # copy of the complete file the last install wrote (gitignored)

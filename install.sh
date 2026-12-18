@@ -380,6 +380,48 @@ install_plugins() {
 }
 echo "🔌 Installing plugins (claude plugin install)..."
 install_plugins
+
+# --- Plugin updates --------------------------------------------------------------
+# "plugin install" leaves a plugin that is already installed at its old version,
+# so every plugin enabled in ~/.claude/settings.json is then updated: the ones
+# above and any the user added on this machine. A plugin whose install just
+# failed is not tried again here.
+PLUGINS_UPDATE_FAILED=""
+enabled_plugins() {
+    if command -v jq > /dev/null 2>&1; then
+        jq -r '(.enabledPlugins // {}) | to_entries[] | select(.value == true) | .key' "$MERGED_SETTINGS" 2> /dev/null
+    else
+        SRC="$MERGED_SETTINGS" python3 -c 'import json, os
+for k, v in (json.load(open(os.environ["SRC"])).get("enabledPlugins") or {}).items():
+    if v is True:
+        print(k)' 2> /dev/null
+    fi
+}
+update_plugins() {
+    local p out
+    if [ -n "$PLUGINS_SKIPPED" ]; then
+        echo "  ⚠ Skipped — $PLUGINS_SKIPPED." >&2
+        return 0
+    fi
+    # Refresh the marketplace catalogs first, so a newer version can be seen.
+    if ! out="$(claude plugin marketplace update 2>&1 < /dev/null)"; then
+        echo "  ⚠ Could not refresh the marketplace catalogs — updates may be missed" >&2
+        printf '%s\n' "$out" | tail -n 3 | sed 's/^/      /' >&2
+    fi
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        case " $PLUGINS_FAILED " in *" $p "*) continue ;; esac
+        if out="$(claude plugin update "$p" 2>&1 < /dev/null)"; then
+            echo "  $(printf '%s\n' "$out" | tail -n 1)"
+        else
+            echo "  ⚠ Update FAILED: $p" >&2
+            printf '%s\n' "$out" | tail -n 3 | sed 's/^/      /' >&2
+            PLUGINS_UPDATE_FAILED="$PLUGINS_UPDATE_FAILED $p"
+        fi
+    done < <(enabled_plugins)
+}
+echo "⬆️  Updating enabled plugins (claude plugin update)..."
+update_plugins
 # The plugin command wrote its entries into ~/.claude/settings.json; keep the
 # complete copy in this repo equal to it.
 if [ -f "$MERGED_SETTINGS" ] && [ ! -L "$MERGED_SETTINGS" ]; then
@@ -388,8 +430,8 @@ fi
 
 echo ""
 echo "════════════════════════════════════════════════"
-if [ -n "$PLUGINS_FAILED$PLUGINS_SKIPPED" ]; then
-    echo "⚠ Installation finished, but not every plugin was installed (see Plugins below)."
+if [ -n "$PLUGINS_FAILED$PLUGINS_SKIPPED$PLUGINS_UPDATE_FAILED" ]; then
+    echo "⚠ Installation finished, but not every plugin was installed or updated (see Plugins below)."
 else
     echo "✅ Installation complete!"
 fi
@@ -415,6 +457,9 @@ done
 if [ -n "$PLUGINS_SKIPPED" ]; then
     echo "  ⚠ none installed — $PLUGINS_SKIPPED"
 fi
+for p in $PLUGINS_UPDATE_FAILED; do
+    echo "  ⚠ $p — update FAILED (see above); re-run ./install.sh"
+done
 echo ""
 echo "Skills activate automatically when Claude detects a relevant task."
 echo "Quick reference:"
