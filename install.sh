@@ -4,7 +4,7 @@ set -euo pipefail
 # ============================================================================
 # Claude Code Config Installer
 # Symlinks CLAUDE.md and skills/ from this repo into ~/.claude/ and writes the
-# merged ~/.claude/settings.json. Hook scripts are NOT in this repo: settings.json
+# merged ~/.claude/settings.json. Hook scripts are NOT in this repo: settings.template.json
 # registers them and ~/phd/agent-hooks/install.sh links them in (checked below).
 # Safe to re-run — backs up existing non-symlink files before replacing.
 # ============================================================================
@@ -15,7 +15,7 @@ BACKUP_DIR="$CLAUDE_DIR/backups/$(date +%Y%m%d_%H%M%S)"
 
 # Plugins this config relies on. They are installed with the plugin command
 # after the settings file is written (see "Plugins" below); that command adds
-# each plugin's enabledPlugins entry itself, so settings.json lists none.
+# each plugin's enabledPlugins entry itself, so settings.template.json lists none.
 PLUGINS=(
     "superpowers@claude-plugins-official"
     "pr-review-toolkit@claude-plugins-official"
@@ -60,8 +60,8 @@ prune_dangling() {
     ' sh {} +
 }
 
-# settings.json is written LAST (see "Per-machine settings" below): it is a real
-# file merged from the tracked settings.json and the gitignored settings.local.json.
+# ~/.claude/settings.json is written LAST (see "Per-machine settings" below): it is a real
+# file merged from the tracked settings.template.json and the gitignored settings.local.json.
 
 echo "📄 Installing global CLAUDE.md..."
 link_file "$SCRIPT_DIR/CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
@@ -93,15 +93,15 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     link_file "$skill_dir" "$CLAUDE_DIR/skills/$skill_name"
 done
 
-echo "🪝 Hooks: registration lives in settings.json; scripts come from agent-hooks"
-# The hook SCRIPTS are not in this repo: settings.json registers
+echo "🪝 Hooks: registration lives in settings.template.json; scripts come from agent-hooks"
+# The hook SCRIPTS are not in this repo: settings.template.json registers
 # $HOME/.claude/hooks/<name>.sh, which ~/phd/agent-hooks/install.sh symlinks in
 # (one core per rule, shared with Cursor, parity-tested). Warn when one is missing.
 mkdir -p "$CLAUDE_DIR/hooks"
 prune_dangling "$CLAUDE_DIR/hooks"
 missing=0
 if command -v jq > /dev/null 2>&1; then
-    for cmd in $(jq -r '.hooks[][].hooks[].command' "$SCRIPT_DIR/settings.json" 2>/dev/null); do
+    for cmd in $(jq -r '.hooks[][].hooks[].command' "$SCRIPT_DIR/settings.template.json" 2>/dev/null); do
         path="${cmd/\$HOME/$HOME}"
         if [ ! -e "$path" ]; then
             echo "  ⚠ registered but not installed: $path"
@@ -126,7 +126,7 @@ if compgen -G "$SCRIPT_DIR/agents/*.md" > /dev/null; then
 fi
 
 # --- Per-machine settings + the merged ~/.claude/settings.json ----------------
-# settings.json (tracked) is the portable contract: permissions, hooks, env,
+# settings.template.json (tracked) is the portable contract: permissions, hooks, env,
 # attribution. It sets no model, effort level, output style or plugin list.
 # Anything machine-specific lives in settings.local.json NEXT TO IT in this
 # repo — gitignored, never committed:
@@ -145,7 +145,7 @@ fi
 # of them (earlier versions of this installer wrote taste keys there, and they
 # never took effect). So ~/.claude/settings.json is a REAL FILE, rewritten on
 # every install in two steps:
-#   1. repo side = deepmerge(settings.json, settings.local.json): objects merge
+#   1. repo side = deepmerge(settings.template.json, settings.local.json): objects merge
 #      recursively, ARRAYS UNION (concat + unique), and local scalars win.
 #   2. The file already at ~/.claude/settings.json is then folded in: every key
 #      it holds that the repo side does not set is KEPT (model, effortLevel,
@@ -285,9 +285,9 @@ write_merged_settings() {
             | deepmerge($a; $b) as $new
             | keep($old; $new)
             | if ($new | has("hooks")) then .hooks = $new.hooks else . end
-        ' "$SCRIPT_DIR/settings.json" "$LOCAL_SETTINGS" "$live" > "$tmp" 2> /dev/null || { rm -f "$tmp" "$live"; return 1; }
+        ' "$SCRIPT_DIR/settings.template.json" "$LOCAL_SETTINGS" "$live" > "$tmp" 2> /dev/null || { rm -f "$tmp" "$live"; return 1; }
     elif command -v python3 > /dev/null 2>&1; then
-        TRACKED="$SCRIPT_DIR/settings.json" LOCAL="$LOCAL_SETTINGS" LIVE="$live" LIVE_NAME="$MERGED_SETTINGS" OUT="$tmp" python3 - <<'PY' || { rm -f "$tmp" "$live"; return 1; }
+        TRACKED="$SCRIPT_DIR/settings.template.json" LOCAL="$LOCAL_SETTINGS" LIVE="$live" LIVE_NAME="$MERGED_SETTINGS" OUT="$tmp" python3 - <<'PY' || { rm -f "$tmp" "$live"; return 1; }
 import json, os, sys
 with open(os.environ["TRACKED"]) as f:
     data = json.load(f)
@@ -345,16 +345,16 @@ PY
 }
 if write_local_settings; then
     echo "  ✓ Wrote: $LOCAL_SETTINGS (home-dir access + taste-key seeds)"
-    echo "📋 Writing ~/.claude/settings.json (tracked settings.json + settings.local.json; keys set only on this machine are kept)..."
+    echo "📋 Writing ~/.claude/settings.json (tracked settings.template.json + settings.local.json; keys set only on this machine are kept)..."
     if write_merged_settings; then
         echo "  ✓ Wrote: $MERGED_SETTINGS"
     else
-        echo "  ⚠ Could not merge settings — falling back to a symlink of the tracked settings.json (machine-local keys inactive)." >&2
-        link_file "$SCRIPT_DIR/settings.json" "$MERGED_SETTINGS"
+        echo "  ⚠ Could not merge settings — falling back to a symlink of the tracked settings.template.json (machine-local keys inactive)." >&2
+        link_file "$SCRIPT_DIR/settings.template.json" "$MERGED_SETTINGS"
     fi
 else
-    echo "  ⚠ Falling back to a symlink of the tracked settings.json (machine-local keys inactive)." >&2
-    link_file "$SCRIPT_DIR/settings.json" "$MERGED_SETTINGS"
+    echo "  ⚠ Falling back to a symlink of the tracked settings.template.json (machine-local keys inactive)." >&2
+    link_file "$SCRIPT_DIR/settings.template.json" "$MERGED_SETTINGS"
 fi
 
 # --- Plugins -------------------------------------------------------------------
@@ -370,7 +370,7 @@ install_plugins() {
     local p out
     if [ -L "$MERGED_SETTINGS" ]; then
         # The plugin command would write its entries into the tracked file.
-        PLUGINS_SKIPPED="~/.claude/settings.json is a link to the tracked settings.json"
+        PLUGINS_SKIPPED="~/.claude/settings.json is a link to the tracked settings.template.json"
     elif ! command -v claude > /dev/null 2>&1; then
         PLUGINS_SKIPPED="the claude command is not on PATH"
     fi

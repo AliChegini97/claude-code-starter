@@ -15,7 +15,7 @@ machine-specific lives in a gitignored `settings.local.json`. The one thing to
 customize on a new machine is the "About the User" block in
 [`CLAUDE.md`](CLAUDE.md).
 
-> **This repo ships no hook scripts.** `settings.json` registers ten hooks by
+> **This repo ships no hook scripts.** `settings.template.json` registers ten hooks by
 > path under `~/.claude/hooks/`, but the scripts come from the separate,
 > private [`agent-hooks`](https://github.com/AliChegini97/agent-hooks) repo —
 > clone it to `~/phd/agent-hooks` and run its `install.sh` (step 4 below).
@@ -36,8 +36,8 @@ customize on a new machine is the "About the User" block in
 ```bash
 git clone git@github.com:AliChegini97/claude-code-starter.git ~/phd/claude-code-starter
 cd ~/phd/claude-code-starter
-./install.sh                  # links CLAUDE.md + skills into ~/.claude/, writes settings.json, installs the plugins
-~/phd/agent-hooks/install.sh  # links the hook scripts that settings.json registers
+./install.sh                  # links CLAUDE.md + skills into ~/.claude/, writes ~/.claude/settings.json, installs the plugins
+~/phd/agent-hooks/install.sh  # links the hook scripts that settings.template.json registers
 claude                        # launch — everything is loaded
 ```
 
@@ -55,7 +55,7 @@ codex login
 git clone git@github.com:AliChegini97/claude-code-starter.git ~/phd/claude-code-starter
 cd ~/phd/claude-code-starter && ./install.sh
 
-# 4. Hook scripts (private repo; settings.json only registers them)
+# 4. Hook scripts (private repo; settings.template.json only registers them)
 git clone git@github.com:AliChegini97/agent-hooks.git ~/phd/agent-hooks
 ~/phd/agent-hooks/install.sh   # also seeds ~/.config/agent-identity.env
 ```
@@ -66,7 +66,10 @@ substitutes for it. The rest of the pipeline does not depend on it.
 
 ## What's Included
 
-### `settings.json` — permissions, hooks
+### `settings.template.json` — permissions, hooks
+A template: Claude Code never reads this file. `install.sh` builds
+`~/.claude/settings.json` from it (see `settings.local.json` below).
+
 Full tool permissions (Bash/Read/Write/Edit/Glob/Grep/WebFetch/WebSearch/Task)
 with a **deny list guarding the credential surface** — `Read(...)` rules for
 the `agent-hooks` secret-path list (`.env*`, `~/.ssh`, `~/.aws`, `~/.config/gh*`,
@@ -88,7 +91,7 @@ Everything machine-specific lives in **`settings.local.json` next to it in this
 repo, gitignored**: the `~/.claude` access grant and four seeded taste keys
 (theme, tui, voice, push-notifications). `install.sh` seeds that file (deep-merge,
 never overwriting an existing value) and then rewrites the **real file**
-`~/.claude/settings.json` from deep-merge(`settings.json`, `settings.local.json`)
+`~/.claude/settings.json` from deep-merge(`settings.template.json`, `settings.local.json`)
 plus **every key the existing `~/.claude/settings.json` holds that those two do
 not set**. So the model, effort level, `modelSettings`, `enabledPlugins`, an
 env var set on that machine, and anything `/config` wrote survive a re-install.
@@ -117,10 +120,10 @@ FAILED. A failed install writes no entry; a plugin that was already enabled
 keeps its entry, so it stays on when a re-run has no network (`superpowers` is
 fetched from its own git repository even on a repeat install). The step needs
 the `claude` command on `PATH`, and it is skipped, with a warning, when the
-installer had to fall back to linking the tracked `settings.json`.
+installer had to fall back to linking the tracked `settings.template.json`.
 
 ### Hooks — registered here, implemented in `agent-hooks` (no scripts in this repo)
-`settings.json` registers ten hook scripts by file name under `~/.claude/hooks/`.
+`settings.template.json` registers ten hook scripts by file name under `~/.claude/hooks/`.
 The scripts live in the private `agent-hooks` repo (`~/phd/agent-hooks`): each
 rule is implemented **once** as a platform-agnostic core with a thin Claude
 Code adapter and a thin Cursor adapter, and a parity suite proves both editors
@@ -142,7 +145,7 @@ where it is absent, so the registration itself stays portable.
   / `gh pr create|edit` whose text carries AI attribution (Co-Authored-By
   trailer, "Generated with <tool>", Cursor/Claude footers) — including inside
   files passed via `-F`/`--file`/`--body-file`/`--template`. One marker list
-  for both editors. `settings.json` also sets `attribution` to empty so the
+  for both editors. `settings.template.json` also sets `attribution` to empty so the
   model is never told to add a footer; the hook is the backstop.
 - **`gate-guard.sh`** (PreToolUse: Bash, blocking) — when the worktree being
   pushed holds a ship-issue gate key (`.plans/<branch basename>.md` at its
@@ -289,14 +292,14 @@ profile alone.
 
 `install.sh` creates **symlinks** from `~/.claude/` into this repo for
 `CLAUDE.md` and `skills/`, and writes `~/.claude/settings.json` as a merged
-real file (see `settings.json` above). Hook scripts are linked into
+real file (see `settings.template.json` above). Hook scripts are linked into
 `~/.claude/hooks/` by `agent-hooks/install.sh`, not by this repo:
 
 - Edits to skills and `CLAUDE.md` in the repo are reflected immediately — no
   re-install needed. Edits to either settings file need `./install.sh`; hook
   behaviour changes happen in `agent-hooks` (run its parity suite there).
 - `git pull` on any machine updates everything (re-run `./install.sh` if
-  `settings.json` changed).
+  `settings.template.json` changed).
 - `install.sh` prunes dangling symlinks and backs up any real files it replaces.
 - `uninstall.sh` removes only the symlinks, leaving backups and the merged
   `~/.claude/settings.json` intact.
@@ -307,10 +310,10 @@ real file (see `settings.json` above). Hook scripts are linked into
 claude-code-starter/
 ├── install.sh              # symlinks skills/CLAUDE.md; writes ~/.claude/settings.json; installs plugins; checks registered hooks exist
 ├── uninstall.sh            # removes the symlinks (hook links: agent-hooks/uninstall.sh)
-├── settings.json           # permissions, hooks, env, attribution (portable; no abs paths)
+├── settings.template.json  # permissions, hooks, env, attribution (portable; no abs paths)
 ├── settings.local.json     # per-machine paths + taste keys (gitignored; created by install.sh)
 ├── CLAUDE.md               # global session context + pipeline conventions
-│                           # (hook scripts: ~/phd/agent-hooks — registered in settings.json)
+│                           # (hook scripts: ~/phd/agent-hooks — registered in settings.template.json)
 ├── skills.disabled         # skills kept in the repo but not linked by install.sh
 ├── codex/
 │   └── config.reference.toml   # recommended Codex CLI setup for cross-review

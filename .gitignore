@@ -5,7 +5,7 @@
 **/* 2.*
 **/* [0-9].*
 
-# Per-machine local permissions (the canonical settings.json is tracked).
+# Per-machine local permissions (the canonical settings.template.json is tracked).
 .claude/settings.local*.json
 
 # Per-skill node_modules (installed by the user via `npm install` in the skill dir).
