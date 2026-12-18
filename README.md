@@ -135,7 +135,7 @@ Claude Code itself (`/config`, `/model`, `/plugin`) or by editing
 Two things to know:
 
 - **A key the template sets is reset to the template's value** on every install
-  (for example the three env vars and `attribution`). To change one of those,
+  (for example the two env vars and `attribution`). To change one of those,
   change `settings.template.json`.
 - **The installer never removes anything.** To drop a rule, hook or plugin from
   a machine, remove it there (in the app or in `~/.claude/settings.json`). If
