@@ -10,8 +10,8 @@ This is Ali's fork of
 (kept as the `upstream` remote). What differs from upstream: the hook *scripts*
 moved to the private `agent-hooks` repo (one core per rule, shared with Cursor,
 parity-tested) so this repo only registers them; `attribution` is suppressed;
-`CLAUDE.md` imports a machine-local `git-identity.md`; and everything
-machine-specific lives in a gitignored `settings.local.json`. The one thing to
+`CLAUDE.md` imports a machine-local `git-identity.md`; and the installer keeps
+each machine's own settings, adding the template to them. The one thing to
 customize on a new machine is the "About the User" block in
 [`CLAUDE.md`](CLAUDE.md).
 
@@ -68,7 +68,7 @@ substitutes for it. The rest of the pipeline does not depend on it.
 
 ### `settings.template.json` — permissions, hooks
 A template: Claude Code never reads this file. `install.sh` builds
-`~/.claude/settings.json` from it (see `settings.local.json` below).
+`~/.claude/settings.json` from it (see "How the settings file is built" below).
 
 Full tool permissions (Bash/Read/Write/Edit/Glob/Grep/WebFetch/WebSearch/Task)
 with a **deny list guarding the credential surface** — `Read(...)` rules for
@@ -84,31 +84,43 @@ machine-taste keys — so the same tracked file works on every machine.
 It deliberately sets **no model, effort level, output style or plugin list**,
 and **no MCP tool permissions**: a connector's tool names carry a prefix that
 differs per machine and per app (`mcp__<id>__…`), so a rule written here matches
-nothing elsewhere. Approve connector tools where you use them, or put the rules
-for one machine in `settings.local.json`.
+nothing elsewhere. Approve connector tools on the machine where you use them;
+the installer keeps those rules.
 
-Everything machine-specific lives in **`settings.local.json` next to it in this
-repo, gitignored**: the `~/.claude` access grant and four seeded taste keys
-(theme, tui, voice, push-notifications). `install.sh` seeds that file (deep-merge,
-never overwriting an existing value) and then rewrites the **real file**
-`~/.claude/settings.json` from deep-merge(`settings.template.json`, `settings.local.json`)
-plus **every key the existing `~/.claude/settings.json` holds that those two do
-not set**. So the model, effort level, `modelSettings`, `enabledPlugins`, an
-env var set on that machine, and anything `/config` wrote survive a re-install.
-Where both sides set a key, the repo side wins; lists (the permission rules) and
-the whole `hooks` block come from the repo side only, so a rule or hook removed
-here is removed on install. A key this repo once set and no longer does stays
-in the live file until you delete it there.
+### How the settings file is built
+`install.sh` builds one complete file on every run:
+
+1. Start from `settings.local.json` in this repo (gitignored): the complete
+   file the last install wrote. Absent on a first install.
+2. Merge the machine's `~/.claude/settings.json` over it. The machine wins, so
+   whatever changed there since the last install (model, effort level, plugins,
+   anything `/config` wrote) is what is used.
+3. Add the `~/.claude` access grant, and `theme`, `tui`, voice and push
+   notifications as defaults, only where the key is absent.
+4. Merge `settings.template.json` over that. The template wins on a key both
+   set.
+5. Save the result as `settings.local.json` and copy it over
+   `~/.claude/settings.json` (the old one is backed up first).
+
+Merging is **additive**: objects merge key by key and lists are joined without
+duplicates. **Nothing a machine already has is removed.** A permission rule or
+hook dropped from the template stays on a machine that has it until it is
+deleted there by hand, in `~/.claude/settings.json`. Hooks are joined per
+event; a machine hook whose command the template registers for the same event
+gives way to the template's entry, so no script is registered twice.
+
+`settings.local.json` is an output, not a place to set values: the machine's
+file wins over it on the next run. Change a machine's setting in the app or in
+`~/.claude/settings.json`. The copy matters when the machine's file is lost or
+broken; the installer then rebuilds from the copy and the template.
+
 Claude Code reads exactly five settings levels — managed, `--settings`,
 `<project>/.claude/settings.local.json`, `<project>/.claude/settings.json`, and
 `~/.claude/settings.json` — so a user-level `~/.claude/settings.local.json` is
 **not** read (earlier versions of this installer wrote there; the installer
-migrates that file once). Paths go in the local file because settings files do
-not expand `$HOME`/`~`
+migrates that file once). The access grant is written as a literal path because
+settings files do not expand `$HOME`/`~`
 ([anthropics/claude-code#4276](https://github.com/anthropics/claude-code/issues/4276)).
-To pin a value on one machine against `/config` changes, put it in
-`settings.local.json` and re-run `./install.sh`: a key in that file is written
-on every install. Leave a key out of it to let the live value stand.
 
 ### Plugins — installed by command, not listed in settings
 `install.sh` holds the list (`PLUGINS=` near the top: `superpowers`,
@@ -296,7 +308,7 @@ real file (see `settings.template.json` above). Hook scripts are linked into
 `~/.claude/hooks/` by `agent-hooks/install.sh`, not by this repo:
 
 - Edits to skills and `CLAUDE.md` in the repo are reflected immediately — no
-  re-install needed. Edits to either settings file need `./install.sh`; hook
+  re-install needed. Edits to `settings.template.json` need `./install.sh`; hook
   behaviour changes happen in `agent-hooks` (run its parity suite there).
 - `git pull` on any machine updates everything (re-run `./install.sh` if
   `settings.template.json` changed).
@@ -311,7 +323,7 @@ claude-code-starter/
 ├── install.sh              # symlinks skills/CLAUDE.md; writes ~/.claude/settings.json; installs plugins; checks registered hooks exist
 ├── uninstall.sh            # removes the symlinks (hook links: agent-hooks/uninstall.sh)
 ├── settings.template.json  # permissions, hooks, env, attribution (portable; no abs paths)
-├── settings.local.json     # per-machine paths + taste keys (gitignored; created by install.sh)
+├── settings.local.json     # copy of the complete file the last install wrote (gitignored)
 ├── CLAUDE.md               # global session context + pipeline conventions
 │                           # (hook scripts: ~/phd/agent-hooks — registered in settings.template.json)
 ├── skills.disabled         # skills kept in the repo but not linked by install.sh

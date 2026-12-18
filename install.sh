@@ -60,8 +60,8 @@ prune_dangling() {
     ' sh {} +
 }
 
-# ~/.claude/settings.json is written LAST (see "Per-machine settings" below): it is a real
-# file merged from the tracked settings.template.json and the gitignored settings.local.json.
+# ~/.claude/settings.json is written LAST (see "Settings" below): it is a real file
+# built from this machine's own settings and the tracked settings.template.json.
 
 echo "📄 Installing global CLAUDE.md..."
 link_file "$SCRIPT_DIR/CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
@@ -125,214 +125,204 @@ if compgen -G "$SCRIPT_DIR/agents/*.md" > /dev/null; then
     done
 fi
 
-# --- Per-machine settings + the merged ~/.claude/settings.json ----------------
-# settings.template.json (tracked) is the portable contract: permissions, hooks, env,
-# attribution. It sets no model, effort level, output style or plugin list.
-# Anything machine-specific lives in settings.local.json NEXT TO IT in this
-# repo — gitignored, never committed:
-#   • machine-absolute paths (settings files do NOT expand $HOME/~ — env-var
-#     expansion is unsupported, anthropics/claude-code#4276):
-#       - the home-dir access grant — this machine's ~/.claude ($CLAUDE_DIR)
-#     (This repo no longer ships a plugin marketplace; the registration that
-#     earlier installs wrote, extraKnownMarketplaces.claude-code-config, is
-#     removed from settings.local.json below.)
-#   • machine taste — theme, tui, voiceEnabled, agentPushNotifEnabled — seeded
-#     with defaults ONLY where the key is absent; an existing local value
-#     always wins. A key you put there yourself is written on every install.
+# --- Settings: one complete file, built additively ------------------------------
 # Claude Code reads exactly five settings levels: managed, --settings,
 # <project>/.claude/settings.local.json, <project>/.claude/settings.json, and
-# ~/.claude/settings.json. A user-level ~/.claude/settings.local.json is NOT one
-# of them (earlier versions of this installer wrote taste keys there, and they
-# never took effect). So ~/.claude/settings.json is a REAL FILE, rewritten on
-# every install in two steps:
-#   1. repo side = deepmerge(settings.template.json, settings.local.json): objects merge
-#      recursively, ARRAYS UNION (concat + unique), and local scalars win.
-#   2. The file already at ~/.claude/settings.json is then folded in: every key
-#      it holds that the repo side does not set is KEPT (model, effortLevel,
-#      modelSettings, enabledPlugins, an env var set on this machine, anything
-#      /config wrote). Where both set a key the repo side wins. Lists (the
-#      permission rules) and the whole hooks block come from the repo side
-#      only, so a rule or hook removed from this repo is removed on install.
-# A key this repo used to set and no longer does therefore stays in the live
-# file until you delete it there. Idempotent on re-run.
-echo "🔧 Writing per-machine settings.local.json (in this repo, gitignored)..."
+# ~/.claude/settings.json. Neither file in this repo is one of them, so the
+# installer builds ~/.claude/settings.json as a REAL FILE on every run:
+#   1. Start from settings.local.json in this repo (gitignored): the complete
+#      file the last install wrote. Absent on a first install.
+#   2. Merge the machine's ~/.claude/settings.json over it. The machine wins, so
+#      whatever changed there since the last install (model, effort level,
+#      plugins, anything /config wrote) is what is used.
+#   3. Add this machine's ~/.claude access grant, and theme, tui, voiceEnabled
+#      and agentPushNotifEnabled — defaults only where the key is absent.
+#   4. Merge settings.template.json (tracked) over that. The template wins on a
+#      key both set.
+#   5. Save the result as settings.local.json and copy it over
+#      ~/.claude/settings.json (the old one is backed up first).
+# Merging is ADDITIVE everywhere: objects merge key by key, and lists are
+# joined without duplicates. Nothing the machine already has is removed — a
+# permission rule or hook dropped from the template stays on a machine that
+# has it until it is deleted there by hand. Hooks are joined per event; a
+# machine hook whose command the template registers for the same event gives
+# way to the template's entry, so no script is registered twice.
+# The one removal: extraKnownMarketplaces.claude-code-config, a registration
+# earlier versions of this installer wrote for a marketplace no longer shipped.
+# Machine-absolute paths are written literally because settings files do not
+# expand $HOME or ~ (anthropics/claude-code#4276). Idempotent on re-run.
 LOCAL_SETTINGS="$SCRIPT_DIR/settings.local.json"
 LEGACY_LOCAL="$CLAUDE_DIR/settings.local.json"
+MERGED_SETTINGS="$CLAUDE_DIR/settings.json"
+TEMPLATE_SETTINGS="$SCRIPT_DIR/settings.template.json"
 if [ ! -f "$LOCAL_SETTINGS" ] && [ -f "$LEGACY_LOCAL" ]; then
     cp "$LEGACY_LOCAL" "$LOCAL_SETTINGS"
     echo "  ↪ Migrated legacy $LEGACY_LOCAL → $LOCAL_SETTINGS (the old location is not read by Claude Code)"
 fi
-MERGED_SETTINGS="$CLAUDE_DIR/settings.json"
-write_local_settings() {
+
+# Copy $1 to $2 when it is a JSON object; otherwise write {} and, when the file
+# exists, warn that nothing is taken from it and set JSON_BAD=1.
+json_object_or_empty() {
+    local src="$1" dst="$2" ok=1
+    JSON_BAD=0
+    echo '{}' > "$dst"
+    [ -f "$src" ] || return 0
     if command -v jq > /dev/null 2>&1; then
-        local fragment tmp existing
-        fragment="$(jq -n --arg home "$CLAUDE_DIR" '{
-            permissions: { additionalDirectories: [$home] }
-        }')"
-        existing='{}'
-        if [ -f "$LOCAL_SETTINGS" ]; then
-            existing="$(cat "$LOCAL_SETTINGS")"
-        fi
-        tmp="$(mktemp)"
-        if jq -n --argjson a "$existing" --argjson b "$fragment" '
-            def deepmerge(x; y):
-                if (x | type) == "object" and (y | type) == "object" then
-                    reduce (y | keys_unsorted[]) as $k (x; .[$k] = deepmerge(x[$k]; y[$k]))
-                elif (x | type) == "array" and (y | type) == "array" then
-                    (x + y) | unique
-                else y end;
+        jq -e 'type == "object"' "$src" > /dev/null 2>&1 || ok=0
+    else
+        SRC="$src" python3 -c 'import json, os, sys
+try:
+    sys.exit(0 if isinstance(json.load(open(os.environ["SRC"])), dict) else 1)
+except Exception:
+    sys.exit(1)' || ok=0
+    fi
+    if [ "$ok" = 1 ]; then
+        cat "$src" > "$dst"
+    else
+        echo "  ⚠ $src is not a JSON object — nothing is taken from it (a backup is made)." >&2
+        JSON_BAD=1
+    fi
+}
+
+build_settings() {
+    local tmp last live
+    command -v jq > /dev/null 2>&1 || command -v python3 > /dev/null 2>&1 || {
+        echo "  ⚠ Neither jq nor python3 found — cannot build the settings file." >&2
+        return 1
+    }
+    tmp="$(mktemp)"; last="$(mktemp)"; live="$(mktemp)"
+    json_object_or_empty "$LOCAL_SETTINGS" "$last"
+    if [ "$JSON_BAD" = 1 ]; then backup_if_exists "$LOCAL_SETTINGS"; fi
+    # The machine's file counts only when it is a real file: a symlink is the
+    # tracked template itself, from an older install or the fallback below.
+    if [ -L "$MERGED_SETTINGS" ]; then
+        echo '{}' > "$live"
+    else
+        json_object_or_empty "$MERGED_SETTINGS" "$live"
+    fi
+    if command -v jq > /dev/null 2>&1; then
+        jq -n --arg home "$CLAUDE_DIR" --slurpfile last "$last" --slurpfile live "$live" --slurpfile tpl "$TEMPLATE_SETTINGS" '
+            # Lists join without duplicates: hi first, then what only lo has.
+            def union($lo; $hi):
+                reduce $lo[] as $x ($hi; if any(.[]; . == $x) then . else . + [$x] end);
+            # Additive merge; hi wins where both hold a non-container value.
+            def merge($lo; $hi):
+                if ($lo | type) == "object" and ($hi | type) == "object" then
+                    reduce ($hi | keys_unsorted[]) as $k ($lo;
+                        .[$k] = (if has($k) then merge($lo[$k]; $hi[$k]) else $hi[$k] end))
+                elif ($lo | type) == "array" and ($hi | type) == "array" then union($lo; $hi)
+                else $hi end;
+            # Hooks join per event. A lo entry equal to a hi entry is dropped, and
+            # so is each lo hook whose command hi registers for that event.
+            def hookmerge($lo; $hi):
+                reduce ($hi | keys_unsorted[]) as $ev ($lo;
+                    $hi[$ev] as $new
+                    | [$new[] | objects | (.hooks // [])[] | objects | .command | strings] as $cmds
+                    | .[$ev] = $new + [
+                        ($lo[$ev] | arrays | .[])
+                        | select(. as $e | any($new[]; . == $e) | not)
+                        | if type == "object" and ((.hooks? | type) == "array") then
+                              .hooks |= map(select((type == "object" and (.command as $c | any($cmds[]; . == $c))) | not))
+                              | select(.hooks | length > 0)
+                          else . end
+                    ]);
             def seed($k; $v): if has($k) then . else . + {($k): $v} end;
-            deepmerge($a; $b)
-            | if (.extraKnownMarketplaces | type) == "object" then
-                  del(.extraKnownMarketplaces["claude-code-config"])
-                  | if .extraKnownMarketplaces == {} then del(.extraKnownMarketplaces) else . end
-              else . end
+            def obj: if type == "object" then . else {} end;
+            $tpl[0] as $t
+            | merge($last[0]; $live[0])
+            | merge(.; {permissions: {additionalDirectories: [$home]}})
+            | if (.extraKnownMarketplaces | type) == "object"
+              then del(.extraKnownMarketplaces["claude-code-config"]) else . end
             | seed("theme"; "dark")
             | seed("tui"; "fullscreen")
             | seed("voiceEnabled"; true)
             | seed("agentPushNotifEnabled"; true)
-        ' > "$tmp" 2> /dev/null; then
-            mv "$tmp" "$LOCAL_SETTINGS"
-        else
-            rm -f "$tmp"
-            echo "  ⚠ $LOCAL_SETTINGS is not valid JSON — left untouched. Fix it and re-run." >&2
-            return 1
-        fi
-        return 0
-    fi
-    if command -v python3 > /dev/null 2>&1; then
-        HOME_DIR="$CLAUDE_DIR" LOCAL="$LOCAL_SETTINGS" python3 - <<'PY'
-import json, os
-local = os.environ["LOCAL"]
-frag = {
-    "permissions": {"additionalDirectories": [os.environ["HOME_DIR"]]},
-}
-data = {}
-if os.path.exists(local):
-    try:
-        with open(local) as f:
-            data = json.load(f)
-    except Exception:
-        data = {}
-def deep_merge(a, b):
-    for k, v in b.items():
-        if isinstance(v, dict) and isinstance(a.get(k), dict):
-            deep_merge(a[k], v)
-        elif isinstance(v, list) and isinstance(a.get(k), list):
-            # Arrays union: extend + dedupe, preserving existing order.
-            for item in v:
-                if item not in a[k]:
-                    a[k].append(item)
-        else:
-            a[k] = v
-    return a
-deep_merge(data, frag)
-# Drop the marketplace registration earlier installs wrote (no longer shipped).
-markets = data.get("extraKnownMarketplaces")
-if isinstance(markets, dict):
-    markets.pop("claude-code-config", None)
-    if not markets:
-        del data["extraKnownMarketplaces"]
-taste = {
-    "theme": "dark",
-    "tui": "fullscreen",
-    "voiceEnabled": True,
-    "agentPushNotifEnabled": True,
-}
-for k, v in taste.items():
-    data.setdefault(k, v)
-with open(local, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PY
-        return 0
-    fi
-    echo "  ⚠ Neither jq nor python3 found — skipping settings.local.json." >&2
-    return 1
-}
-# Merge tracked + local, fold in the keys only the live file holds, and write
-# the real ~/.claude/settings.json.
-write_merged_settings() {
-    local tmp live
-    tmp="$(mktemp)"
-    live="$(mktemp)"
-    # The live file counts only when it is a real file (a symlink is the tracked
-    # file itself, from an older install or the fallback below).
-    echo '{}' > "$live"
-    if [ -f "$MERGED_SETTINGS" ] && [ ! -L "$MERGED_SETTINGS" ]; then
-        cat "$MERGED_SETTINGS" > "$live"
-    fi
-    if command -v jq > /dev/null 2>&1; then
-        if ! jq -e 'type == "object"' "$live" > /dev/null 2>&1; then
-            echo "  ⚠ $MERGED_SETTINGS is not a JSON object — nothing is kept from it (a backup is made)." >&2
-            echo '{}' > "$live"
-        fi
-        jq -s '
-            def deepmerge(x; y):
-                if (x | type) == "object" and (y | type) == "object" then
-                    reduce (y | keys_unsorted[]) as $k (x; .[$k] = deepmerge(x[$k]; y[$k]))
-                elif (x | type) == "array" and (y | type) == "array" then
-                    (x + y) | unique
-                else y end;
-            # Keep what only the live file holds: objects are walked key by key,
-            # anything else (a list, a scalar) is taken from the repo side.
-            def keep(old; new):
-                if (old | type) == "object" and (new | type) == "object" then
-                    reduce (old | keys_unsorted[]) as $k (new;
-                        if has($k) then .[$k] = keep(old[$k]; new[$k]) else .[$k] = old[$k] end)
-                else new end;
-            .[0] as $a | .[1] as $b | .[2] as $old
-            | deepmerge($a; $b) as $new
-            | keep($old; $new)
-            | if ($new | has("hooks")) then .hooks = $new.hooks else . end
-        ' "$SCRIPT_DIR/settings.template.json" "$LOCAL_SETTINGS" "$live" > "$tmp" 2> /dev/null || { rm -f "$tmp" "$live"; return 1; }
-    elif command -v python3 > /dev/null 2>&1; then
-        TRACKED="$SCRIPT_DIR/settings.template.json" LOCAL="$LOCAL_SETTINGS" LIVE="$live" LIVE_NAME="$MERGED_SETTINGS" OUT="$tmp" python3 - <<'PY' || { rm -f "$tmp" "$live"; return 1; }
-import json, os, sys
-with open(os.environ["TRACKED"]) as f:
-    data = json.load(f)
-with open(os.environ["LOCAL"]) as f:
-    local = json.load(f)
-try:
-    with open(os.environ["LIVE"]) as f:
-        old = json.load(f)
-    if not isinstance(old, dict):
-        raise ValueError("not an object")
-except ValueError:
-    print(f"  ⚠ {os.environ['LIVE_NAME']} is not a JSON object — nothing is kept from it (a backup is made).", file=sys.stderr)
-    old = {}
-def deep_merge(a, b):
-    for k, v in b.items():
-        if isinstance(v, dict) and isinstance(a.get(k), dict):
-            deep_merge(a[k], v)
-        elif isinstance(v, list) and isinstance(a.get(k), list):
-            for item in v:
-                if item not in a[k]:
-                    a[k].append(item)
-        else:
-            a[k] = v
-    return a
-def keep(old, new):
-    # Keep what only the live file holds: objects are walked key by key,
-    # anything else (a list, a scalar) is taken from the repo side.
-    if isinstance(old, dict) and isinstance(new, dict):
-        out = dict(new)
-        for k, v in old.items():
-            out[k] = keep(v, new[k]) if k in new else v
-        return out
-    return new
-new = deep_merge(data, local)
-merged = keep(old, new)
-if "hooks" in new:
-    merged["hooks"] = new["hooks"]
-with open(os.environ["OUT"], "w") as f:
-    json.dump(merged, f, indent=2)
-    f.write("\n")
-PY
+            | . as $base
+            | merge($base | del(.hooks); $t | del(.hooks))
+            | hookmerge($base.hooks | obj; $t.hooks | obj) as $h
+            | if ($h | length) > 0 then .hooks = $h else . end
+        ' > "$tmp" 2> /dev/null || { rm -f "$tmp" "$last" "$live"; return 1; }
     else
-        rm -f "$tmp" "$live"; return 1
+        HOME_DIR="$CLAUDE_DIR" LAST="$last" LIVE="$live" TEMPLATE="$TEMPLATE_SETTINGS" OUT="$tmp" python3 - <<'PY' || { rm -f "$tmp" "$last" "$live"; return 1; }
+import json, os
+
+
+def load(name):
+    with open(os.environ[name]) as f:
+        return json.load(f)
+
+
+def union(lo, hi):
+    # Lists join without duplicates: hi first, then what only lo has.
+    out = list(hi)
+    for x in lo:
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def merge(lo, hi):
+    # Additive merge; hi wins where both hold a non-container value.
+    if isinstance(lo, dict) and isinstance(hi, dict):
+        out = dict(lo)
+        for k, v in hi.items():
+            out[k] = merge(lo[k], v) if k in lo else v
+        return out
+    if isinstance(lo, list) and isinstance(hi, list):
+        return union(lo, hi)
+    return hi
+
+
+def hookmerge(lo, hi):
+    # Hooks join per event. A lo entry equal to a hi entry is dropped, and so
+    # is each lo hook whose command hi registers for that event.
+    out = dict(lo)
+    for ev, new in hi.items():
+        cmds = [
+            h["command"]
+            for e in new if isinstance(e, dict)
+            for h in (e.get("hooks") or []) if isinstance(h, dict)
+            if isinstance(h.get("command"), str)
+        ]
+        kept = []
+        old = lo.get(ev)
+        for e in old if isinstance(old, list) else []:
+            if e in new:
+                continue
+            if isinstance(e, dict) and isinstance(e.get("hooks"), list):
+                hooks = [h for h in e["hooks"]
+                         if not (isinstance(h, dict) and h.get("command") in cmds)]
+                if not hooks:
+                    continue
+                e = {**e, "hooks": hooks}
+            kept.append(e)
+        out[ev] = new + kept
+    return out
+
+
+def obj(x):
+    return x if isinstance(x, dict) else {}
+
+
+tpl = load("TEMPLATE")
+base = merge(load("LAST"), load("LIVE"))
+base = merge(base, {"permissions": {"additionalDirectories": [os.environ["HOME_DIR"]]}})
+if isinstance(base.get("extraKnownMarketplaces"), dict):
+    base["extraKnownMarketplaces"].pop("claude-code-config", None)
+for k, v in {"theme": "dark", "tui": "fullscreen", "voiceEnabled": True, "agentPushNotifEnabled": True}.items():
+    base.setdefault(k, v)
+result = merge({k: v for k, v in base.items() if k != "hooks"},
+               {k: v for k, v in tpl.items() if k != "hooks"})
+hooks = hookmerge(obj(base.get("hooks")), obj(tpl.get("hooks")))
+if hooks:
+    result["hooks"] = hooks
+with open(os.environ["OUT"], "w") as f:
+    json.dump(result, f, indent=2)
+    f.write("\n")
+PY
     fi
-    rm -f "$live"
+    rm -f "$last" "$live"
+    mv "$tmp" "$LOCAL_SETTINGS"
     # Replace whatever is at ~/.claude/settings.json: a symlink from older
     # installs is dropped; a real file is backed up first.
     if [ -L "$MERGED_SETTINGS" ]; then
@@ -340,21 +330,16 @@ PY
     else
         backup_if_exists "$MERGED_SETTINGS"
     fi
-    mv "$tmp" "$MERGED_SETTINGS"
+    cp "$LOCAL_SETTINGS" "$MERGED_SETTINGS"
     return 0
 }
-if write_local_settings; then
-    echo "  ✓ Wrote: $LOCAL_SETTINGS (home-dir access + taste-key seeds)"
-    echo "📋 Writing ~/.claude/settings.json (tracked settings.template.json + settings.local.json; keys set only on this machine are kept)..."
-    if write_merged_settings; then
-        echo "  ✓ Wrote: $MERGED_SETTINGS"
-    else
-        echo "  ⚠ Could not merge settings — falling back to a symlink of the tracked settings.template.json (machine-local keys inactive)." >&2
-        link_file "$SCRIPT_DIR/settings.template.json" "$MERGED_SETTINGS"
-    fi
+echo "📋 Building settings (this machine's ~/.claude/settings.json + settings.template.json)..."
+if build_settings; then
+    echo "  ✓ Wrote: $LOCAL_SETTINGS (the complete file; gitignored)"
+    echo "  ✓ Copied to: $MERGED_SETTINGS"
 else
-    echo "  ⚠ Falling back to a symlink of the tracked settings.template.json (machine-local keys inactive)." >&2
-    link_file "$SCRIPT_DIR/settings.template.json" "$MERGED_SETTINGS"
+    echo "  ⚠ Could not build the settings file — falling back to a symlink of the tracked settings.template.json (nothing from this machine is included)." >&2
+    link_file "$TEMPLATE_SETTINGS" "$MERGED_SETTINGS"
 fi
 
 # --- Plugins -------------------------------------------------------------------
@@ -395,6 +380,11 @@ install_plugins() {
 }
 echo "🔌 Installing plugins (claude plugin install)..."
 install_plugins
+# The plugin command wrote its entries into ~/.claude/settings.json; keep the
+# complete copy in this repo equal to it.
+if [ -f "$MERGED_SETTINGS" ] && [ ! -L "$MERGED_SETTINGS" ]; then
+    cp "$MERGED_SETTINGS" "$LOCAL_SETTINGS"
+fi
 
 echo ""
 echo "════════════════════════════════════════════════"
