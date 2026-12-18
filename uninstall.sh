@@ -28,7 +28,7 @@ for skill_dir in "$SCRIPT_DIR/skills"/*/; do
     remove_if_symlink "$CLAUDE_DIR/skills/$(basename "$skill_dir")"
 done
 
-# Hook symlinks under ~/.claude/hooks are not ours: settings.json only registers
+# Hook symlinks under ~/.claude/hooks are not ours: settings.template.json only registers
 # them; ~/phd/agent-hooks/install.sh creates them and its uninstall.sh removes them.
 
 # Remove a symlink for every agent this repo ships (if any).

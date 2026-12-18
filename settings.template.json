@@ -1,7 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "CLAUDE_CODE_ENABLE_TELEMETRY": "0",
     "SLASH_COMMAND_TOOL_CHAR_BUDGET": "32000",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
@@ -21,24 +20,7 @@
       "Skill(artifact-design)",
       "Skill(artifact-design:*)",
       "Skill(pr-review-toolkit:review-pr)",
-      "Skill(pr-review-toolkit:review-pr:*)",
-      "mcp__claude_ai_Linear__list_projects",
-      "mcp__claude_ai_Linear__list_teams",
-      "mcp__claude_ai_Linear__list_users",
-      "mcp__claude_ai_Linear__list_issues",
-      "mcp__claude_ai_Linear__get_issue",
-      "mcp__claude_ai_Linear__save_issue",
-      "mcp__claude_ai_Linear__get_project",
-      "mcp__claude_ai_Linear__get_milestone",
-      "mcp__claude_ai_Linear__list_milestones",
-      "mcp__claude_ai_Linear__list_comments",
-      "mcp__claude_ai_Linear__save_comment",
-      "mcp__claude_ai_Google_Drive__get_file_metadata",
-      "mcp__claude_ai_Google_Drive__read_file_content",
-      "mcp__claude_ai_Google_Drive__download_file_content",
-      "mcp__claude_ai_Google_Drive__search_files",
-      "mcp__claude_ai_Google_Drive__list_recent_files",
-      "mcp__claude_ai_Google_Drive__get_file_permissions"
+      "Skill(pr-review-toolkit:review-pr:*)"
     ],
     "deny": [
       "Read(**/.env)",
@@ -148,13 +130,6 @@
       }
     ]
   },
-  "enabledPlugins": {
-    "pyright-lsp@claude-plugins-official": true,
-    "superpowers@claude-plugins-official": true,
-    "pr-review-toolkit@claude-plugins-official": true,
-    "explanatory-output-style@claude-plugins-official": false
-  },
-  "effortLevel": "xhigh",
   "skipWorkflowUsageWarning": true,
   "attribution": {
     "commit": "",
