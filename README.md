@@ -111,6 +111,10 @@ twice.
 values, and it is read in one case only: when `~/.claude/settings.json` is
 missing or is not valid JSON, the installer starts from the copy instead, so a
 lost or broken settings file is rebuilt as it was after the last install.
+A `settings.local.json` left by the earlier installer, which read that file as
+a source of machine values, is backed up to `~/.claude/backups/<timestamp>/`
+before it is first replaced, and the installer says so. A value changed there
+since the last install is not applied; set it in `~/.claude/settings.json`.
 
 **When the build fails** (the template does not parse, or neither `jq` nor
 `python3` is installed), a machine that has a settings file keeps it exactly
@@ -120,7 +124,10 @@ still apply.
 
 **A linked settings file.** If `~/.claude/settings.json` is a link to your own
 file (in a dotfiles repo, say), the installer reads and writes that file
-through the link and leaves the link in place.
+through the link and leaves the link in place. If the folder the link points
+into does not exist, or the build fails, the installer stops and leaves the
+link as it was. `uninstall.sh` leaves such a link too; it removes only a link
+that the installer itself made to the template.
 
 Claude Code reads exactly five settings levels — managed, `--settings`,
 `<project>/.claude/settings.local.json`, `<project>/.claude/settings.json`, and
