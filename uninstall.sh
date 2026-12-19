@@ -19,7 +19,39 @@ remove_if_symlink() {
     fi
 }
 
-remove_if_symlink "$CLAUDE_DIR/settings.json"
+# ~/.claude/settings.json is normally a real file that install.sh built, and it
+# stays. It is removed only when it is install.sh's own link: one that ends in
+# this checkout at settings.template.json (the fallback when the build failed)
+# or settings.json (the same, from before the rename). A link to the user's own
+# file, such as one in a dotfiles repo, is theirs: install.sh writes through it
+# and this script leaves it.
+resolve_link() {
+    local p="$1" t n=0
+    while [ -L "$p" ] && [ "$n" -lt 40 ]; do
+        t="$(readlink "$p")"
+        case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
+        n=$((n + 1))
+    done
+    printf '%s\n' "$p"
+}
+physical_dir() { (cd -P "$1" 2> /dev/null && pwd -P); }
+remove_settings_link_if_ours() {
+    local link="$1" target target_dir
+    [ -L "$link" ] || return 0
+    target="$(resolve_link "$link")"
+    target_dir="$(physical_dir "$(dirname "$target")" || true)"
+    case "$(basename "$target")" in
+        settings.template.json | settings.json)
+            if [ -n "$target_dir" ] && [ "$target_dir" = "$(physical_dir "$SCRIPT_DIR")" ]; then
+                remove_if_symlink "$link"
+                return 0
+            fi
+            ;;
+    esac
+    echo "  ↪ Left: $link (a link to your own file: $target)"
+}
+
+remove_settings_link_if_ours "$CLAUDE_DIR/settings.json"
 remove_if_symlink "$CLAUDE_DIR/CLAUDE.md"
 
 # Remove a symlink for every skill this repo ships.

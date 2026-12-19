@@ -175,9 +175,14 @@ physical_dir() { (cd -P "$1" 2> /dev/null && pwd -P); }
 #     or settings.json from before the rename) — it holds nothing of the
 #     machine's own, so it is dropped and a real file takes its place;
 #   • a link to the user's own file, such as one in a dotfiles repo — read and
-#     written THROUGH the link, which stays.
+#     written THROUGH the link, which stays. Every other link is the user's:
+#     only one that ends in this checkout, under one of the two names above,
+#     is the installer's. When the folder a user's link points into does not
+#     exist (dotfiles not cloned yet, a volume not mounted), nothing can be
+#     written through it, so the installer stops and leaves the link alone.
 LIVE_TARGET="$MERGED_SETTINGS"
 LIVE_IS_OUR_LINK=0
+LIVE_LINK_NO_DIR=0
 if [ -L "$MERGED_SETTINGS" ]; then
     LIVE_TARGET="$(resolve_link "$MERGED_SETTINGS")"
     link_dir="$(physical_dir "$(dirname "$LIVE_TARGET")" || true)"
@@ -185,7 +190,9 @@ if [ -L "$MERGED_SETTINGS" ]; then
         settings.template.json | settings.json) link_name_ours=1 ;;
         *) link_name_ours=0 ;;
     esac
-    if [ -z "$link_dir" ] || { [ "$link_name_ours" = 1 ] && [ "$link_dir" = "$(physical_dir "$SCRIPT_DIR")" ]; }; then
+    if [ -z "$link_dir" ]; then
+        LIVE_LINK_NO_DIR=1
+    elif [ "$link_name_ours" = 1 ] && [ "$link_dir" = "$(physical_dir "$SCRIPT_DIR")" ]; then
         LIVE_IS_OUR_LINK=1
         LIVE_TARGET="$MERGED_SETTINGS"
     fi
@@ -212,6 +219,22 @@ except Exception:
     else
         echo "  ⚠ $src is not a JSON object — nothing is taken from it (a backup is made)." >&2
         JSON_BAD=1
+    fi
+}
+
+# True when $1 is a copy this installer wrote: a JSON object with a hooks block
+# (every file built here has the template's). The earlier installer read
+# settings.local.json as a SOURCE of machine values, and that file had none.
+is_our_copy() {
+    if command -v jq > /dev/null 2>&1; then
+        jq -e 'type == "object" and has("hooks")' "$1" > /dev/null 2>&1
+    else
+        SRC="$1" python3 -c 'import json, os, sys
+try:
+    d = json.load(open(os.environ["SRC"]))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and "hooks" in d else 1)' 2> /dev/null
     fi
 }
 
@@ -383,6 +406,19 @@ PY
     LIVE_IS_OUR_LINK=0
     # Then the copy in this repo. Failing here is not fatal: the machine's file
     # is already written, and it is what the next run starts from.
+    # A settings.local.json that is not such a copy was written for the earlier
+    # installer, which read it as a source. The build above started from the
+    # machine's file and took nothing from it, so it is backed up before it is
+    # replaced; if the backup fails it is left where it is.
+    if [ "$from_live" = 1 ] && [ -f "$LOCAL_SETTINGS" ] && [ ! -L "$LOCAL_SETTINGS" ] && ! is_our_copy "$LOCAL_SETTINGS"; then
+        if backup_if_exists "$LOCAL_SETTINGS"; then
+            echo "  ↪ $LOCAL_SETTINGS was written for the earlier installer, which read it as a source of machine values. It is now only a copy, so nothing in it was applied: a value changed there since the last install is in the backup above — set it in $MERGED_SETTINGS."
+        else
+            echo "  ⚠ Could not back up $LOCAL_SETTINGS (written for the earlier installer) — it is left as it is." >&2
+            rm -f "$tmp"
+            return 0
+        fi
+    fi
     if cp "$tmp" "$LOCAL_SETTINGS.tmp" 2> /dev/null && mv "$LOCAL_SETTINGS.tmp" "$LOCAL_SETTINGS" 2> /dev/null; then
         LOCAL_WRITTEN=1
     else
@@ -392,7 +428,10 @@ PY
     return 0
 }
 echo "📋 Building settings (this machine's ~/.claude/settings.json + settings.template.json)..."
-if build_settings; then
+if [ "$LIVE_LINK_NO_DIR" = 1 ]; then
+    echo "  ✗ $MERGED_SETTINGS is a link to $LIVE_TARGET, and the folder it points into does not exist. The link is left exactly as it was; plugins were not touched. Create that folder, or remove the link, and re-run ./install.sh." >&2
+    exit 1
+elif build_settings; then
     if [ "$LIVE_TARGET" = "$MERGED_SETTINGS" ]; then
         echo "  ✓ Wrote: $MERGED_SETTINGS"
     else
@@ -403,9 +442,14 @@ if build_settings; then
     else
         echo "  ⚠ Could not write the copy $LOCAL_SETTINGS — the settings above are in place, but there is no copy to rebuild from." >&2
     fi
-elif [ "$LIVE_IS_OUR_LINK" = 0 ] && [ -e "$LIVE_TARGET" ]; then
-    # The machine has its own settings file: never trade it for the template.
-    echo "  ✗ Could not build the settings file. $LIVE_TARGET is left exactly as it was; plugins were not touched. Fix the error above and re-run ./install.sh." >&2
+elif [ "$LIVE_IS_OUR_LINK" = 0 ] && { [ -e "$LIVE_TARGET" ] || [ -L "$MERGED_SETTINGS" ]; }; then
+    # The machine has its own settings file, or its own link to one that is not
+    # there yet: never trade either for the template.
+    if [ -e "$LIVE_TARGET" ]; then
+        echo "  ✗ Could not build the settings file. $LIVE_TARGET is left exactly as it was; plugins were not touched. Fix the error above and re-run ./install.sh." >&2
+    else
+        echo "  ✗ Could not build the settings file. The link at $MERGED_SETTINGS (to $LIVE_TARGET) is left exactly as it was; plugins were not touched. Fix the error above and re-run ./install.sh." >&2
+    fi
     exit 1
 else
     echo "  ⚠ Could not build the settings file, and this machine has none yet — linking the tracked settings.template.json so the permissions and hooks apply." >&2
